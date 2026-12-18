@@ -1,0 +1,2240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>MealKhata — Household Meal Tracker</title>
+  <meta name="theme-color" content="#133B34" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MealKhata" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23133B34'/%3E%3Cpath d='M9 6v7a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3V6M12.5 6v20M23 18V6a4 4 0 0 0-4 4v5a2 2 0 0 0 2 2h2Zm0 0v8' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --shell: #133B34;
+      --shell-hover: #1B4F46;
+      --shell-muted: #A9C4BD;
+      --ground: #F6F3EC;
+      --surface: #FFFFFF;
+      --surface-subtle: #FAF8F3;
+      --border: #E4DDD1;
+      --border-strong: #CFC5B4;
+
+      --ink: #1B2420;
+      --ink-secondary: #52625A;
+      --ink-muted: #6C7B73;
+
+      --emerald: #146C43;
+      --emerald-bg: #E8F6EE;
+      --emerald-border: #B7E1C8;
+
+      --saffron: #C2591A;
+      --saffron-bg: #FDF1E8;
+      --saffron-border: #F2C9AD;
+
+      --crimson: #B42318;
+      --crimson-bg: #FDEEEC;
+      --crimson-border: #F5C2BD;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(19, 59, 52, 0.06), 0 2px 6px rgba(19, 59, 52, 0.04);
+      --shadow-md: 0 4px 14px rgba(19, 59, 52, 0.08);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    ::selection {
+      background: #D2E8DF;
+      color: var(--shell);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      min-height: 100vh;
+      caret-color: var(--shell);
+    }
+
+    .mono, .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--shell);
+      outline-offset: 2px;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar { height: 6px; width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+
+    /* ========================================================================
+       APP SHELL
+    ======================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      background: var(--shell);
+      color: #FFFFFF;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .topbar-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.14);
+      display: grid;
+      place-items: center;
+      color: #FFFFFF;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .month-select {
+      background: rgba(255,255,255,0.12);
+      color: #FFFFFF;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      cursor: pointer;
+    }
+    .month-select option {
+      background: var(--shell);
+      color: #FFFFFF;
+    }
+
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,0.12);
+      color: #FFFFFF;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 150ms var(--ease-out);
+    }
+    .user-chip:hover { background: rgba(255,255,255,0.2); }
+
+    /* Desktop navigation inside topbar sub-strip */
+    .desktop-nav {
+      display: none;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .desktop-nav-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 0 16px;
+      display: flex;
+      gap: 4px;
+    }
+    .nav-tab {
+      appearance: none;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+    .nav-tab:hover { color: var(--ink); }
+    .nav-tab.active {
+      color: var(--shell);
+      border-bottom-color: var(--shell);
+    }
+
+    /* Main content area */
+    .main {
+      flex: 1;
+      max-width: 920px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 18px 16px 96px;
+    }
+
+    /* Mobile bottom nav */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 40;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .bottom-nav-btn {
+      appearance: none;
+      background: transparent;
+      border: none;
+      padding: 10px 4px 9px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: color 150ms var(--ease-out);
+    }
+    .bottom-nav-btn.active {
+      color: var(--shell);
+    }
+
+    @media (min-width: 720px) {
+      .desktop-nav { display: block; }
+      .bottom-nav { display: none; }
+      .main { padding: 24px 16px 48px; }
+    }
+
+    /* ========================================================================
+       SHARED SURFACES & TYPOGRAPHY
+    ======================================================================== */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .panel + .panel, .section-gap {
+      margin-top: 18px;
+    }
+
+    .panel-header {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .panel-subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .panel-body {
+      padding: 16px 18px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-cook { background: var(--saffron-bg); color: var(--saffron); border-color: var(--saffron-border); }
+    .badge-emerald { background: var(--emerald-bg); color: var(--emerald); border-color: var(--emerald-border); }
+    .badge-crimson { background: var(--crimson-bg); color: var(--crimson); border-color: var(--crimson-border); }
+    .badge-neutral { background: var(--surface-subtle); color: var(--ink-secondary); border-color: var(--border); }
+
+    /* Buttons */
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 100ms var(--ease-out);
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-subtle); }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--shell);
+      border-color: var(--shell);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--shell-hover); border-color: var(--shell-hover); }
+
+    .btn-saffron {
+      background: var(--saffron-bg);
+      border-color: var(--saffron-border);
+      color: var(--saffron);
+    }
+    .btn-saffron:hover:not(:disabled) { background: #FBE4D3; }
+
+    .btn-sm { padding: 6px 10px; font-size: 12.5px; }
+
+    .btn-icon {
+      padding: 6px;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--ink-muted);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+    }
+    .btn-icon:hover { background: var(--crimson-bg); color: var(--crimson); }
+
+    /* Form inputs */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+    .input, .select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+      transition: border-color 140ms var(--ease-out);
+    }
+    .input:focus, .select:focus { border-color: var(--shell); outline: none; }
+
+    /* ========================================================================
+       LOGIN SCREEN
+    ======================================================================== */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--ground);
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .login-banner {
+      background: var(--shell);
+      color: #FFFFFF;
+      padding: 24px 22px 20px;
+    }
+
+    .login-banner h1 {
+      margin: 10px 0 4px;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+
+    .login-banner p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--shell-muted);
+    }
+
+    .login-form {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .pin-input {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      letter-spacing: 0.45em;
+      text-align: center;
+      padding: 11px;
+    }
+
+    /* ========================================================================
+       SIGNATURE MOVE: 30-DAY COOK STINT TIMELINE STRIP
+    ======================================================================== */
+    .timeline-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 14px 16px 12px;
+    }
+
+    .timeline-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .timeline-date-label {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .stint-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 2px 8px;
+      scroll-snap-type: x proximity;
+    }
+
+    .day-pill {
+      flex: 0 0 46px;
+      scroll-snap-align: center;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 4px 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+      position: relative;
+      transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+    .day-pill:hover { border-color: var(--border-strong); }
+    .day-pill.selected {
+      background: var(--shell);
+      border-color: var(--shell);
+      color: #FFFFFF;
+    }
+    .day-pill.is-today:not(.selected) {
+      border-color: var(--shell);
+      background: #EDF5F2;
+    }
+
+    .day-pill-wd {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .day-pill.selected .day-pill-wd { color: var(--shell-muted); }
+
+    .day-pill-num {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .day-pill-stint-bar {
+      width: 24px;
+      height: 4px;
+      border-radius: 99px;
+      margin-top: 2px;
+    }
+
+    .stint-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+    .stint-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .stint-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+
+    /* ========================================================================
+       MEAL CONTROLS (MY MEALS + HOUSEHOLD LIST)
+    ======================================================================== */
+    .my-meals-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 520px) {
+      .my-meals-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .meal-toggle-box {
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: background 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+
+    .meal-toggle-box.active-lunch {
+      background: var(--emerald-bg);
+      border-color: var(--emerald-border);
+    }
+    .meal-toggle-box.active-dinner {
+      background: var(--saffron-bg);
+      border-color: var(--saffron-border);
+    }
+
+    .meal-toggle-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    .meal-name-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .meal-status-pill {
+      font-size: 12px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      padding: 3px 8px;
+      border-radius: 99px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+    }
+    .active-lunch .meal-status-pill { color: var(--emerald); border-color: var(--emerald-border); }
+    .active-dinner .meal-status-pill { color: var(--saffron); border-color: var(--saffron-border); }
+
+    .meal-actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .stepper button {
+      appearance: none;
+      border: none;
+      background: transparent;
+      width: 32px;
+      height: 30px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      color: var(--ink);
+    }
+    .stepper button:hover:not(:disabled) { background: var(--surface-subtle); }
+    .stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+    .stepper-val {
+      min-width: 28px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .lock-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .cook-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 18px;
+      background: var(--saffron-bg);
+      border-bottom: 1px solid var(--saffron-border);
+    }
+    .cook-toolbar-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--saffron);
+      margin-right: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Household rows */
+    .member-meal-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .member-meal-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 10px 12px;
+      padding: 11px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .member-meal-row:last-child { border-bottom: none; }
+    .member-meal-name {
+      min-width: 0;
+      font-weight: 600;
+      font-size: 14.5px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mini-meal-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    @media (max-width: 560px) {
+      .member-meal-row {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 12px;
+        padding: 12px 14px;
+      }
+      .member-meal-name {
+        grid-column: 1 / -1;
+      }
+      .mini-meal-ctrl {
+        justify-content: space-between;
+        background: var(--surface-subtle);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 5px 8px;
+      }
+    }
+    .mini-meal-tag {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      width: 12px;
+    }
+    .mini-pill {
+      min-width: 34px;
+      height: 30px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-grid;
+      place-items: center;
+      color: var(--ink-muted);
+    }
+    .mini-pill.on-l { background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald); }
+    .mini-pill.on-d { background: var(--saffron-bg); border-color: var(--saffron-border); color: var(--saffron); }
+
+    /* ========================================================================
+       SUMMARY LEDGER & SETTLEMENT
+    ======================================================================== */
+    .ledger-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+    .ledger-cell {
+      padding: 16px 14px;
+      border-right: 1px solid var(--border);
+    }
+    .ledger-cell:last-child { border-right: none; }
+    .ledger-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+    .ledger-value {
+      margin-top: 4px;
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .ledger-value.rate { color: var(--shell); }
+
+    @media (max-width: 520px) {
+      .ledger-value { font-size: 16px; }
+      .ledger-cell { padding: 13px 10px; }
+    }
+
+    .data-table-wrap {
+      overflow-x: auto;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    table.data-table th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+      white-space: nowrap;
+    }
+    table.data-table td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    table.data-table tr:last-child td { border-bottom: none; }
+    table.data-table th.num, table.data-table td.num { text-align: right; }
+
+    .net-pos { color: var(--emerald); font-weight: 700; }
+    .net-neg { color: var(--crimson); font-weight: 700; }
+    .net-zero { color: var(--ink-muted); font-weight: 600; }
+
+    .transfer-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .transfer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .transfer-row:last-child { border-bottom: none; }
+    .transfer-route {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .transfer-arrow { color: var(--ink-muted); display: inline-flex; }
+    .transfer-amt {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--shell);
+    }
+
+    /* ========================================================================
+       EXPENSES & MANAGE FORMS
+    ======================================================================== */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .spend-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 18px;
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+    }
+    .spend-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .expense-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .expense-row:last-child { border-bottom: none; }
+    .expense-meta {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    /* Toast & Loading */
+    .toast {
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 99px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+      z-index: 90;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .toast.error { background: var(--crimson); }
+
+    @media (min-width: 720px) {
+      .toast { bottom: 24px; }
+    }
+
+    .empty-state {
+      padding: 28px 18px;
+      text-align: center;
+      color: var(--ink-secondary);
+      font-size: 14px;
+    }
+
+    .demo-banner {
+      background: #FDF1E8;
+      border-bottom: 1px solid #F2C9AD;
+      color: #8F3E0F;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: center;
+      padding: 6px 12px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ========================================================================
+       ICONS (Consistent 1.75px stroke inline SVGs)
+    ======================================================================== */
+    const ICONS = {
+      logo: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>',
+      meals: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>',
+      expenses: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>',
+      summary: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+      manage: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>',
+      sun: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+      moon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+      cook: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" y1="17" x2="18" y2="17"/></svg>',
+      lock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+      arrow: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
+      copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+      user: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>'
+    };
+
+    const STINT_COLORS = ['#146C43', '#C2591A', '#2563EB', '#7C3AED', '#0F766E', '#B45309', '#BE185D', '#4338CA'];
+
+    /* ========================================================================
+       SERVER BRIDGE (Apps Script in production, in-memory demo locally)
+    ======================================================================== */
+    const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+
+    const MockBackend = (() => {
+      const members = [
+        { name: 'Rahim', pin: '1111', role: 'Manager', active: true },
+        { name: 'Karim', pin: '2222', role: 'Member', active: true },
+        { name: 'Nafis', pin: '3333', role: 'Member', active: true },
+        { name: 'Tanvir', pin: '4444', role: 'Member', active: true },
+        { name: 'Sakib', pin: '5555', role: 'Member', active: true },
+        { name: 'Farhan', pin: '6666', role: 'Member', active: true }
+      ];
+      const today = '2026-12-18';
+      const activeMonth = '2026-12';
+      const months = {};
+
+      function initMonth(key) {
+        const [y, m] = key.split('-').map(Number);
+        const daysInMonth = new Date(y, m, 0).getDate();
+        const names = members.filter(x => x.active).map(x => x.name);
+        const days = [];
+        for (let d = 1; d <= daysInMonth; d++) {
+          const cook = names[Math.floor((d - 1) / 5) % names.length];
+          const meals = {};
+          names.forEach((n, idx) => {
+            // Seed realistic meals up to Dec 17
+            const eaten = d <= 17 ? ((d + idx) % 6 === 0 ? 0 : 1) : 0;
+            meals[n] = { l: eaten, d: d <= 17 ? 1 : 0 };
+          });
+          days.push({ day: d, date: `${key}-${String(d).padStart(2, '0')}`, cook, meals });
+        }
+        months[key] = {
+          members: names,
+          days,
+          expenses: key === activeMonth ? [
+            { id: 'EXP-1', date: '2026-12-05', member: 'Rahim', amount: 5200, note: 'Days 1–5 bazaar (rice, chicken, oil, veggies)', addedBy: 'Rahim' },
+            { id: 'EXP-2', date: '2026-12-10', member: 'Karim', amount: 4850, note: 'Days 6–10 bazaar (fish, lentils, spices)', addedBy: 'Karim' },
+            { id: 'EXP-3', date: '2026-12-15', member: 'Nafis', amount: 5100, note: 'Days 11–15 bazaar (beef, eggs, veggies)', addedBy: 'Nafis' },
+            { id: 'EXP-4', date: '2026-12-18', member: 'Tanvir', amount: 2400, note: 'Day 16–18 bazaar so far', addedBy: 'Tanvir' }
+          ] : []
+        };
+      }
+      initMonth(activeMonth);
+
+      function calc(key, user) {
+        const md = months[key];
+        const mealTotals = {};
+        const spentTotals = {};
+        md.members.forEach(n => { mealTotals[n] = 0; spentTotals[n] = 0; });
+        md.days.forEach(day => {
+          let t = 0;
+          md.members.forEach(n => {
+            const c = (day.meals[n]?.l || 0) + (day.meals[n]?.d || 0);
+            mealTotals[n] += c;
+            t += c;
+          });
+          day.total = t;
+        });
+        md.expenses.forEach(e => { spentTotals[e.member] = (spentTotals[e.member] || 0) + e.amount; });
+
+        let totalMeals = 0, totalSpent = 0;
+        md.members.forEach(n => { totalMeals += mealTotals[n]; totalSpent += spentTotals[n]; });
+        const mealRate = totalMeals > 0 ? totalSpent / totalMeals : 0;
+
+        const rows = [];
+        const creditors = [], debtors = [];
+        md.members.forEach(n => {
+          const meals = mealTotals[n];
+          const spent = Math.round(spentTotals[n] * 100) / 100;
+          const cost = Math.round(meals * mealRate * 100) / 100;
+          const net = Math.round((spent - cost) * 100) / 100;
+          const status = net > 0.5 ? 'Owed' : (net < -0.5 ? 'Owes' : 'Settled');
+          rows.push({ name: n, meals, cost, spent, net, status });
+          if (net > 0.5) creditors.push({ name: n, amount: net });
+          else if (net < -0.5) debtors.push({ name: n, amount: -net });
+        });
+        creditors.sort((a, b) => b.amount - a.amount);
+        debtors.sort((a, b) => b.amount - a.amount);
+        const transfers = [];
+        let ci = 0, di = 0;
+        while (ci < creditors.length && di < debtors.length) {
+          const pay = Math.min(creditors[ci].amount, debtors[di].amount);
+          if (pay >= 0.5) transfers.push({ from: debtors[di].name, to: creditors[ci].name, amount: Math.round(pay * 100) / 100 });
+          creditors[ci].amount = Math.round((creditors[ci].amount - pay) * 100) / 100;
+          debtors[di].amount = Math.round((debtors[di].amount - pay) * 100) / 100;
+          if (creditors[ci].amount < 0.5) ci++;
+          if (debtors[di].amount < 0.5) di++;
+        }
+
+        return {
+          ok: true, monthKey: key, daysInMonth: md.days.length, today, currency: '৳', stintDays: 5,
+          months: Object.keys(months).sort().reverse(), user, members: md.members, days: md.days,
+          expenses: [...md.expenses].reverse(),
+          summary: { totalMeals, totalSpent: Math.round(totalSpent * 100) / 100, mealRate: Math.round(mealRate * 100) / 100, members: rows },
+          transfers
+        };
+      }
+
+      function verify(auth) {
+        const u = members.find(m => m.name === auth?.name && m.pin === auth?.pin && m.active);
+        if (!u) throw new Error('Invalid PIN or session.');
+        return { name: u.name, role: u.role };
+      }
+
+      return {
+        apiGetBootstrap: () => ({
+          ok: true,
+          members: members.filter(m => m.active).map(m => ({ name: m.name, role: m.role })),
+          months: Object.keys(months).sort().reverse(),
+          activeMonth, today, currency: '৳', timezone: 'Asia/Dhaka', stintDays: 5
+        }),
+        apiLogin: (name, pin) => {
+          const u = members.find(m => m.name === name && m.active);
+          if (!u) return { ok: false, error: 'Member not found.' };
+          if (u.pin !== String(pin)) return { ok: false, error: 'Incorrect PIN. (Demo PINs: Rahim 1111, Karim 2222...)' };
+          return { ok: true, user: { name: u.name, role: u.role }, bootstrap: MockBackend.apiGetBootstrap() };
+        },
+        apiGetMonthData: (key, auth) => calc(key || activeMonth, verify(auth)),
+        apiSetMeal: (key, day, target, type, count, auth) => {
+          const u = verify(auth);
+          const d = months[key].days[day - 1];
+          if (u.role !== 'Manager' && d.cook !== u.name) {
+            if (target !== u.name) throw new Error('Only the Cook on duty or Manager can edit another member.');
+            if (d.date < today) throw new Error('Past days are locked. Ask ' + d.cook + ' (Cook) or Manager.');
+          }
+          d.meals[target][type.toLowerCase()] = Math.max(0, Math.min(20, Number(count) || 0));
+          return calc(key, u);
+        },
+        apiMarkAllMeal: (key, day, type, count, auth) => {
+          const u = verify(auth);
+          const d = months[key].days[day - 1];
+          if (u.role !== 'Manager' && d.cook !== u.name) throw new Error('Only the Cook on duty or Manager can mark everyone.');
+          months[key].members.forEach(n => { d.meals[n][type.toLowerCase()] = Number(count) || 0; });
+          return calc(key, u);
+        },
+        apiAddExpense: (key, exp, auth) => {
+          const u = verify(auth);
+          const amt = Number(exp.amount);
+          if (!amt || amt <= 0) throw new Error('Enter a valid amount.');
+          months[key].expenses.push({
+            id: 'EXP-' + Date.now().toString(36).toUpperCase(),
+            date: exp.date || today, member: exp.member || u.name, amount: amt, note: exp.note || '', addedBy: u.name
+          });
+          return calc(key, u);
+        },
+        apiDeleteExpense: (key, id, auth) => {
+          const u = verify(auth);
+          const idx = months[key].expenses.findIndex(e => e.id === id);
+          if (idx >= 0) months[key].expenses.splice(idx, 1);
+          return calc(key, u);
+        },
+        apiUpdateStints: (key, payload, auth) => {
+          const u = verify(auth);
+          if (u.role !== 'Manager') throw new Error('Manager only.');
+          const md = months[key];
+          if (payload.mode === 'auto') {
+            const sd = Number(payload.stintDays) || 5;
+            md.days.forEach((d, i) => { d.cook = md.members[Math.floor(i / sd) % md.members.length]; });
+          } else {
+            for (let day = Number(payload.startDay); day <= Number(payload.endDay); day++) {
+              if (md.days[day - 1]) md.days[day - 1].cook = payload.cook;
+            }
+          }
+          return calc(key, u);
+        },
+        apiCreateMonth: (key, auth) => {
+          const u = verify(auth);
+          if (u.role !== 'Manager') throw new Error('Manager only.');
+          if (months[key]) throw new Error('Month already exists.');
+          initMonth(key);
+          return { ok: true, monthKey: key, months: Object.keys(months).sort().reverse() };
+        },
+        apiGetMembersAdmin: (auth) => { verify(auth); return { ok: true, members: [...members] }; },
+        apiSaveMember: (payload, auth) => {
+          const u = verify(auth);
+          if (u.role !== 'Manager') throw new Error('Manager only.');
+          const ex = members.find(m => m.name.toLowerCase() === payload.name.toLowerCase());
+          if (ex) { ex.pin = payload.pin; ex.role = payload.role; ex.active = payload.active; }
+          else {
+            members.push({ name: payload.name, pin: payload.pin, role: payload.role, active: payload.active });
+            if (payload.monthKey && months[payload.monthKey]) {
+              months[payload.monthKey].members.push(payload.name);
+              months[payload.monthKey].days.forEach(d => { d.meals[payload.name] = { l: 0, d: 0 }; });
+            }
+          }
+          return { ok: true, members: [...members] };
+        }
+      };
+    })();
+
+    const API_URL_KEY = 'mealkhata_api_url_v1';
+    const IS_LOCALHOST = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+    function getSavedApiUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const fromQuery = (params.get('api') || '').trim();
+        if (fromQuery && /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(fromQuery)) {
+          localStorage.setItem(API_URL_KEY, fromQuery);
+          params.delete('api');
+          const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+          window.history.replaceState({}, '', cleanUrl);
+          return fromQuery;
+        }
+        return (localStorage.getItem(API_URL_KEY) || '').trim();
+      } catch (_) {
+        return '';
+      }
+    }
+
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (state.bootstrap || !state.apiUrl) render();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      showToast('MealKhata installed on your device!');
+      render();
+    });
+
+    if (!IS_GAS && 'serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    function callServer(fnName, ...args) {
+      if (IS_GAS) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(err => reject(new Error(err?.message || String(err))))
+            [fnName](...args);
+        });
+      }
+      if (state.apiUrl) {
+        return fetch(state.apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: fnName, args }),
+          redirect: 'follow'
+        })
+          .then(res => {
+            if (!res.ok) throw new Error('Could not reach Google Sheet backend (HTTP ' + res.status + ').');
+            return res.json();
+          })
+          .then(json => {
+            if (!json || !json.ok) {
+              throw new Error(json?.error || 'Backend returned an error.');
+            }
+            return json.data;
+          });
+      }
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          try { resolve(MockBackend[fnName](...args)); }
+          catch (e) { reject(e); }
+        }, 90);
+      });
+    }
+
+    /* ========================================================================
+       APP STATE
+    ======================================================================== */
+    const STORAGE_KEY = 'mealkhata_session_v1';
+    const state = {
+      apiUrl: IS_GAS ? '' : getSavedApiUrl(),
+      bootstrap: null,
+      auth: null, // { name, pin, role }
+      monthKey: '',
+      monthData: null,
+      adminMembers: [],
+      activeTab: 'meals', // meals | expenses | summary | manage
+      selectedDay: 1,
+      busy: false,
+      connectError: ''
+    };
+
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (isError ? ' error' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 2800);
+    }
+
+    function fmtMoney(n, currency = '৳') {
+      const num = Number(n || 0);
+      const sign = num < 0 ? '-' : '';
+      return sign + currency + Math.abs(num).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function esc(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function getCookColor(name, members) {
+      const idx = Math.max(0, (members || []).indexOf(name));
+      return STINT_COLORS[idx % STINT_COLORS.length];
+    }
+
+    function formatHumanDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function getWeekdayShort(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(y, m - 1, d).getDay()];
+    }
+
+    /* ========================================================================
+       DATA ACTIONS
+    ======================================================================== */
+    async function initApp() {
+      if (!IS_GAS && !state.apiUrl && !IS_LOCALHOST) {
+        render();
+        return;
+      }
+      try {
+        state.connectError = '';
+        state.bootstrap = await callServer('apiGetBootstrap');
+        state.monthKey = state.bootstrap.activeMonth;
+
+        // Try restoring saved session
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (saved && saved.name && saved.pin) {
+            const res = await callServer('apiLogin', saved.name, saved.pin);
+            if (res.ok) {
+              state.auth = { name: res.user.name, pin: saved.pin, role: res.user.role };
+              await loadMonth(state.monthKey);
+              return;
+            }
+          }
+        } catch (_) {}
+
+        render();
+      } catch (err) {
+        state.connectError = err.message;
+        showToast(err.message, true);
+        render();
+      }
+    }
+
+    async function handleConnectSheet(e) {
+      e.preventDefault();
+      const input = document.getElementById('sheet-api-url').value.trim();
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(input)) {
+        showToast('Paste your full Google Apps Script Web App URL ending in /exec', true);
+        return;
+      }
+      state.apiUrl = input;
+      localStorage.setItem(API_URL_KEY, input);
+      state.bootstrap = null;
+      render();
+      await initApp();
+    }
+
+    function handleDisconnectSheet() {
+      localStorage.removeItem(API_URL_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+      state.apiUrl = '';
+      state.bootstrap = null;
+      state.auth = null;
+      state.monthData = null;
+      render();
+    }
+
+    function copyInviteLink() {
+      if (!state.apiUrl) return;
+      const base = window.location.origin + window.location.pathname;
+      const inviteUrl = base + '?api=' + encodeURIComponent(state.apiUrl);
+      navigator.clipboard?.writeText(inviteUrl)
+        .then(() => showToast('Housemate invite link copied!'))
+        .catch(() => showToast('Could not copy automatically', true));
+    }
+
+    async function triggerInstallPrompt() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      render();
+    }
+
+    async function loadMonth(monthKey) {
+      state.busy = true;
+      try {
+        const data = await callServer('apiGetMonthData', monthKey, state.auth);
+        state.monthData = data;
+        state.monthKey = data.monthKey;
+
+        // Default selected day to Today if within this month, else day 1
+        if (data.today.startsWith(data.monthKey + '-')) {
+          state.selectedDay = Number(data.today.split('-')[2]);
+        } else if (state.selectedDay > data.daysInMonth) {
+          state.selectedDay = 1;
+        }
+
+        if (state.auth.role === 'Manager') {
+          const adm = await callServer('apiGetMembersAdmin', state.auth);
+          state.adminMembers = adm.members || [];
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        state.busy = false;
+        render();
+        scrollSelectedDayIntoView();
+      }
+    }
+
+    function scrollSelectedDayIntoView() {
+      requestAnimationFrame(() => {
+        const el = document.querySelector('.day-pill.selected');
+        if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      });
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const name = document.getElementById('login-name').value;
+      const pin = document.getElementById('login-pin').value.trim();
+      if (!name || pin.length !== 4) {
+        showToast('Select your name and enter your 4-digit PIN.', true);
+        return;
+      }
+      try {
+        const res = await callServer('apiLogin', name, pin);
+        if (!res.ok) {
+          showToast(res.error || 'Login failed.', true);
+          return;
+        }
+        state.auth = { name: res.user.name, pin, role: res.user.role };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ name: res.user.name, pin }));
+        await loadMonth(state.monthKey || res.bootstrap.activeMonth);
+        showToast('Signed in as ' + res.user.name);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function handleLogout() {
+      localStorage.removeItem(STORAGE_KEY);
+      state.auth = null;
+      state.monthData = null;
+      render();
+    }
+
+    async function setMeal(targetMember, mealType, newCount) {
+      const safe = Math.max(0, Math.min(20, newCount));
+      try {
+        state.monthData = await callServer('apiSetMeal', state.monthKey, state.selectedDay, targetMember, mealType, safe, state.auth);
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function markAllMeal(mealType, count) {
+      try {
+        state.monthData = await callServer('apiMarkAllMeal', state.monthKey, state.selectedDay, mealType, count, state.auth);
+        showToast((mealType === 'L' ? 'Lunch' : 'Dinner') + ' set to ' + count + ' for everyone');
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleAddExpense(e) {
+      e.preventDefault();
+      const amount = Number(document.getElementById('exp-amount').value);
+      const member = document.getElementById('exp-member').value;
+      const date = document.getElementById('exp-date').value;
+      const note = document.getElementById('exp-note').value.trim();
+      if (!amount || amount <= 0) {
+        showToast('Please enter a valid Taka amount.', true);
+        return;
+      }
+      try {
+        state.monthData = await callServer('apiAddExpense', state.monthKey, { amount, member, date, note }, state.auth);
+        showToast('Saved ' + fmtMoney(amount, state.monthData.currency) + ' for ' + member);
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleDeleteExpense(expenseId) {
+      try {
+        state.monthData = await callServer('apiDeleteExpense', state.monthKey, expenseId, state.auth);
+        showToast('Expense removed');
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleUpdateStintRange(e) {
+      e.preventDefault();
+      const startDay = Number(document.getElementById('stint-start').value);
+      const endDay = Number(document.getElementById('stint-end').value);
+      const cook = document.getElementById('stint-cook').value;
+      try {
+        state.monthData = await callServer('apiUpdateStints', state.monthKey, { startDay, endDay, cook }, state.auth);
+        showToast(`Assigned Days ${startDay}–${endDay} to ${cook}`);
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleAutoStints() {
+      const stintDays = Number(document.getElementById('auto-stint-days').value) || 5;
+      try {
+        state.monthData = await callServer('apiUpdateStints', state.monthKey, { mode: 'auto', stintDays }, state.auth);
+        showToast(`Auto-rotated ${stintDays}-day stints for ${state.monthKey}`);
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleSaveMember(e) {
+      e.preventDefault();
+      const name = document.getElementById('mem-name').value.trim();
+      const pin = document.getElementById('mem-pin').value.trim();
+      const role = document.getElementById('mem-role').value;
+      const active = document.getElementById('mem-active').checked;
+      try {
+        const res = await callServer('apiSaveMember', { name, pin, role, active, monthKey: state.monthKey }, state.auth);
+        state.adminMembers = res.members;
+        await loadMonth(state.monthKey);
+        showToast('Saved member ' + name);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleCreateMonth(e) {
+      e.preventDefault();
+      const newKey = document.getElementById('new-month-key').value.trim();
+      try {
+        const res = await callServer('apiCreateMonth', newKey, state.auth);
+        showToast('Created month ' + res.monthKey);
+        await loadMonth(res.monthKey);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function copySettlementText() {
+      const md = state.monthData;
+      const c = md.currency;
+      const lines = [
+        `MealKhata Summary (${md.monthKey})`,
+        `Total Spent: ${fmtMoney(md.summary.totalSpent, c)} | Total Meals: ${md.summary.totalMeals}`,
+        `Meal Rate: ${fmtMoney(md.summary.mealRate, c)}/meal`,
+        '',
+        'Balances:'
+      ];
+      md.summary.members.forEach(m => {
+        const sign = m.net > 0 ? '+' : '';
+        lines.push(`- ${m.name}: ${m.meals} meals | Spent ${fmtMoney(m.spent, c)} | ${sign}${fmtMoney(m.net, c)} (${m.status})`);
+      });
+      if (md.transfers.length > 0) {
+        lines.push('', 'Who Pays Whom:');
+        md.transfers.forEach(t => lines.push(`- ${t.from} -> ${t.to}: ${fmtMoney(t.amount, c)}`));
+      }
+      navigator.clipboard?.writeText(lines.join('\n'))
+        .then(() => showToast('Summary copied to clipboard'))
+        .catch(() => showToast('Could not copy automatically', true));
+    }
+
+    /* ========================================================================
+       RENDERERS
+    ======================================================================== */
+    function render() {
+      const prevStrip = document.querySelector('.stint-strip');
+      const prevScrollLeft = prevStrip ? prevStrip.scrollLeft : null;
+      const root = document.getElementById('root');
+      if (!IS_GAS && !state.apiUrl && !IS_LOCALHOST) {
+        root.innerHTML = renderConnectSheet();
+        document.getElementById('connect-form').addEventListener('submit', handleConnectSheet);
+        document.getElementById('install-pwa-btn')?.addEventListener('click', triggerInstallPrompt);
+        return;
+      }
+      if (!state.bootstrap) {
+        root.innerHTML = state.connectError
+          ? renderConnectSheet(state.connectError)
+          : '<div class="login-wrap"><div class="empty-state">Connecting to Google Sheet...</div></div>';
+        document.getElementById('connect-form')?.addEventListener('submit', handleConnectSheet);
+        return;
+      }
+      if (!state.auth || !state.monthData) {
+        root.innerHTML = renderLogin();
+        document.getElementById('login-form').addEventListener('submit', handleLogin);
+        document.getElementById('install-pwa-btn')?.addEventListener('click', triggerInstallPrompt);
+        document.getElementById('change-sheet-btn')?.addEventListener('click', handleDisconnectSheet);
+        document.getElementById('copy-invite-btn')?.addEventListener('click', copyInviteLink);
+        return;
+      }
+
+      const md = state.monthData;
+      const showDemoBanner = !IS_GAS && !state.apiUrl;
+      root.innerHTML = `
+        <div class="app-shell">
+          ${showDemoBanner ? '<div class="demo-banner">Local Preview Mode — sample household data (connected to Google Sheets when deployed via Apps Script)</div>' : ''}
+          <header class="topbar">
+            <div class="topbar-inner">
+              <div class="brand">
+                <div class="brand-mark">${ICONS.logo}</div>
+                <div class="brand-title">MealKhata</div>
+              </div>
+              <div class="topbar-controls">
+                ${deferredInstallPrompt ? '<button id="install-pwa-btn" class="user-chip" style="background:var(--saffron);border-color:var(--saffron);">Install App</button>' : ''}
+                <select id="month-picker" class="month-select" aria-label="Select month">
+                  ${md.months.map(m => `<option value="${esc(m)}" ${m === md.monthKey ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+                </select>
+                <button id="switch-user-btn" class="user-chip" title="Switch user">
+                  ${ICONS.user}
+                  <span>${esc(state.auth.name)}</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <nav class="desktop-nav" aria-label="Primary navigation">
+            <div class="desktop-nav-inner">
+              ${renderNavItems('desktop')}
+            </div>
+          </nav>
+
+          <main class="main">
+            ${state.activeTab === 'meals' ? renderMealsTab(md) : ''}
+            ${state.activeTab === 'expenses' ? renderExpensesTab(md) : ''}
+            ${state.activeTab === 'summary' ? renderSummaryTab(md) : ''}
+            ${state.activeTab === 'manage' ? renderManageTab(md) : ''}
+          </main>
+
+          <nav class="bottom-nav" aria-label="Primary navigation">
+            ${renderNavItems('mobile')}
+          </nav>
+        </div>
+      `;
+
+      const nextStrip = document.querySelector('.stint-strip');
+      if (nextStrip && prevScrollLeft !== null) {
+        nextStrip.scrollLeft = prevScrollLeft;
+      }
+      bindEvents();
+    }
+
+    function renderConnectSheet(errMsg = '') {
+      return `
+        <div class="login-wrap">
+          <div class="login-card">
+            <div class="login-banner">
+              <div class="brand-mark">${ICONS.logo}</div>
+              <h1>Connect MealKhata</h1>
+              <p>Paste your Google Sheet's Apps Script Web App URL once to link this phone.</p>
+            </div>
+            <form id="connect-form" class="login-form">
+              ${errMsg ? `<div class="lock-banner" style="margin:0;border-color:var(--crimson-border);background:var(--crimson-bg);color:var(--crimson);">${esc(errMsg)}</div>` : ''}
+              <div class="field">
+                <label for="sheet-api-url">Apps Script Web App URL</label>
+                <input id="sheet-api-url" class="input mono" type="url" value="${esc(state.apiUrl)}" placeholder="https://script.google.com/macros/s/.../exec" required style="font-size:12.5px;" />
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%; padding:11px;">Connect Google Sheet</button>
+              ${deferredInstallPrompt ? '<button id="install-pwa-btn" type="button" class="btn" style="width:100%;">Install MealKhata App</button>' : ''}
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLogin() {
+      const members = state.bootstrap.members || [];
+      const showDemoHint = !IS_GAS && !state.apiUrl;
+      return `
+        <div class="login-wrap">
+          <div class="login-card">
+            <div class="login-banner">
+              <div class="brand-mark">${ICONS.logo}</div>
+              <h1>MealKhata</h1>
+              <p>Sign in with your housemate PIN to log meals and bazaar expenses.</p>
+            </div>
+            <form id="login-form" class="login-form">
+              <div class="field">
+                <label for="login-name">Housemate</label>
+                <select id="login-name" class="select" required>
+                  ${members.map(m => `<option value="${esc(m.name)}">${esc(m.name)}${m.role === 'Manager' ? ' (Manager)' : ''}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="login-pin">4-Digit PIN</label>
+                <input id="login-pin" class="input pin-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required autocomplete="current-password" />
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%; padding:11px;">Sign In</button>
+              ${deferredInstallPrompt ? '<button id="install-pwa-btn" type="button" class="btn" style="width:100%;">Install MealKhata App</button>' : ''}
+              ${state.apiUrl ? `
+                <div style="display:flex;gap:8px;justify-content:center;padding-top:4px;">
+                  <button id="copy-invite-btn" type="button" class="btn btn-sm">${ICONS.copy}<span>Copy Housemate Link</span></button>
+                  <button id="change-sheet-btn" type="button" class="btn btn-sm">Change Sheet</button>
+                </div>
+              ` : ''}
+              ${showDemoHint ? '<div style="font-size:12px;color:var(--ink-muted);text-align:center;">Demo PINs: Rahim <b>1111</b> (Manager), Karim <b>2222</b>, Nafis <b>3333</b></div>' : ''}
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderNavItems(mode) {
+      const tabs = [
+        { id: 'meals', label: 'Meals', icon: ICONS.meals },
+        { id: 'expenses', label: 'Expenses', icon: ICONS.expenses },
+        { id: 'summary', label: 'Summary', icon: ICONS.summary },
+        { id: 'manage', label: 'Stints', icon: ICONS.manage }
+      ];
+      return tabs.map(t => {
+        const active = state.activeTab === t.id ? ' active' : '';
+        if (mode === 'desktop') {
+          return `<button class="nav-tab${active}" data-tab="${t.id}">${t.icon}<span>${t.label}</span></button>`;
+        }
+        return `<button class="bottom-nav-btn${active}" data-tab="${t.id}">${t.icon}<span>${t.label}</span></button>`;
+      }).join('');
+    }
+
+    function renderMealsTab(md) {
+      const dayObj = md.days[state.selectedDay - 1] || md.days[0];
+      const myName = state.auth.name;
+      const isManager = state.auth.role === 'Manager';
+      const isCookForDay = dayObj.cook === myName;
+      const canEditOthers = isManager || isCookForDay;
+      const isPast = dayObj.date < md.today;
+      const canEditSelf = canEditOthers || !isPast;
+
+      const myMeal = dayObj.meals[myName] || { l: 0, d: 0 };
+
+      // Unique cooks legend
+      const cooksSeen = [...new Set(md.days.map(d => d.cook).filter(Boolean))];
+
+      return `
+        <section class="timeline-panel">
+          <div class="timeline-head">
+            <div>
+              <div class="timeline-date-label">${esc(formatHumanDate(dayObj.date))}${dayObj.date === md.today ? ' · Today' : ''}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="badge badge-cook">${ICONS.cook} Cook: ${esc(dayObj.cook || 'Unassigned')}</span>
+              <span class="badge badge-neutral mono">${dayObj.total} meals</span>
+            </div>
+          </div>
+
+          <div class="stint-strip" role="listbox" aria-label="Days of month">
+            ${md.days.map(d => {
+              const sel = d.day === state.selectedDay ? ' selected' : '';
+              const tod = d.date === md.today ? ' is-today' : '';
+              const color = getCookColor(d.cook, md.members);
+              return `
+                <button class="day-pill${sel}${tod}" data-day="${d.day}" aria-selected="${d.day === state.selectedDay}">
+                  <span class="day-pill-wd">${getWeekdayShort(d.date)}</span>
+                  <span class="day-pill-num">${d.day}</span>
+                  <span class="day-pill-stint-bar" style="background:${color}"></span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="stint-legend">
+            ${cooksSeen.map(c => `
+              <span class="stint-legend-item">
+                <span class="stint-dot" style="background:${getCookColor(c, md.members)}"></span>
+                <span>${esc(c)}</span>
+              </span>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Your Meals</h2>
+              <p class="panel-subtitle">Tap a meal to toggle 0 or 1, or use + for guest meals.</p>
+            </div>
+            <span class="badge badge-neutral mono">Total: ${myMeal.l + myMeal.d}</span>
+          </div>
+          <div class="panel-body">
+            ${!canEditSelf ? `
+              <div class="lock-banner">
+                ${ICONS.lock}
+                <span>This past day is locked. Ask <strong>${esc(dayObj.cook || 'the Manager')}</strong> to adjust it.</span>
+              </div>
+            ` : ''}
+            <div class="my-meals-grid">
+              ${renderMyMealBox('L', 'Lunch', ICONS.sun, myMeal.l, canEditSelf, 'active-lunch')}
+              ${renderMyMealBox('D', 'Dinner', ICONS.moon, myMeal.d, canEditSelf, 'active-dinner')}
+            </div>
+          </div>
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Household Meals</h2>
+              <p class="panel-subtitle">${canEditOthers ? 'You have Cook/Manager access to update anyone for this day.' : 'Live headcount for ' + esc(formatHumanDate(dayObj.date)) + '.'}</p>
+            </div>
+          </div>
+          ${canEditOthers ? `
+            <div class="cook-toolbar">
+              <span class="cook-toolbar-label">${ICONS.cook} Quick Actions</span>
+              <button class="btn btn-sm btn-primary" data-mark-all="L:1">All Lunch = 1</button>
+              <button class="btn btn-sm btn-saffron" data-mark-all="D:1">All Dinner = 1</button>
+              <button class="btn btn-sm" data-mark-all="L:0">Clear L</button>
+              <button class="btn btn-sm" data-mark-all="D:0">Clear D</button>
+            </div>
+          ` : ''}
+          <div class="member-meal-list">
+            ${md.members.map(mName => {
+              const mm = dayObj.meals[mName] || { l: 0, d: 0 };
+              const editable = canEditOthers || (mName === myName && canEditSelf);
+              return `
+                <div class="member-meal-row">
+                  <div class="member-meal-name">
+                    <span>${esc(mName)}</span>
+                    ${mName === dayObj.cook ? '<span class="badge badge-cook" style="font-size:10.5px;padding:2px 7px;">Cook</span>' : ''}
+                    ${mName === myName ? '<span class="badge badge-neutral" style="font-size:10.5px;padding:2px 7px;">You</span>' : ''}
+                  </div>
+                  <div class="mini-meal-ctrl">
+                    <span class="mini-meal-tag">L</span>
+                    ${editable ? `
+                      <div class="stepper">
+                        <button data-step="${esc(mName)}|L|${mm.l - 1}" ${mm.l <= 0 ? 'disabled' : ''} aria-label="Decrease lunch">-</button>
+                        <span class="stepper-val">${mm.l}</span>
+                        <button data-step="${esc(mName)}|L|${mm.l + 1}" aria-label="Increase lunch">+</button>
+                      </div>
+                    ` : `<span class="mini-pill ${mm.l > 0 ? 'on-l' : ''}">${mm.l}</span>`}
+                  </div>
+                  <div class="mini-meal-ctrl">
+                    <span class="mini-meal-tag">D</span>
+                    ${editable ? `
+                      <div class="stepper">
+                        <button data-step="${esc(mName)}|D|${mm.d - 1}" ${mm.d <= 0 ? 'disabled' : ''} aria-label="Decrease dinner">-</button>
+                        <span class="stepper-val">${mm.d}</span>
+                        <button data-step="${esc(mName)}|D|${mm.d + 1}" aria-label="Increase dinner">+</button>
+                      </div>
+                    ` : `<span class="mini-pill ${mm.d > 0 ? 'on-d' : ''}">${mm.d}</span>`}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderMyMealBox(type, label, icon, count, editable, activeClass) {
+      const nextToggle = count > 0 ? 0 : 1;
+      return `
+        <div class="meal-toggle-box ${count > 0 ? activeClass : ''}">
+          <div class="meal-toggle-top" ${editable ? `data-toggle-self="${type}|${nextToggle}"` : ''}>
+            <div class="meal-name-group">${icon}<span>${label}</span></div>
+            <span class="meal-status-pill">${count === 0 ? 'OFF' : (count === 1 ? '1 MEAL' : count + ' MEALS')}</span>
+          </div>
+          <div class="meal-actions-row">
+            <button class="btn btn-sm ${count > 0 ? '' : 'btn-primary'}" ${editable ? `data-toggle-self="${type}|${nextToggle}"` : 'disabled'}>
+              ${count > 0 ? 'Turn Off' : 'Mark 1'}
+            </button>
+            <div class="stepper">
+              <button ${editable && count > 0 ? `data-toggle-self="${type}|${count - 1}"` : 'disabled'} aria-label="Decrease ${label}">-</button>
+              <span class="stepper-val">${count}</span>
+              <button ${editable ? `data-toggle-self="${type}|${count + 1}"` : 'disabled'} aria-label="Add guest ${label}">+</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderExpensesTab(md) {
+      const c = md.currency;
+      const defaultDate = md.today.startsWith(md.monthKey) ? md.today : `${md.monthKey}-01`;
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Record Grocery Expense</h2>
+              <p class="panel-subtitle">Log daily bazaar spending or a single lump-sum total for your 5-day stint.</p>
+            </div>
+            <span class="badge badge-emerald mono">Month Total: ${fmtMoney(md.summary.totalSpent, c)}</span>
+          </div>
+          <div class="panel-body">
+            <form id="expense-form" class="form-grid">
+              <div class="field">
+                <label for="exp-member">Paid By</label>
+                <select id="exp-member" class="select">
+                  ${md.members.map(m => `<option value="${esc(m)}" ${m === state.auth.name ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="exp-amount">Amount (${esc(c)})</label>
+                <input id="exp-amount" class="input mono" type="number" step="0.01" min="1" placeholder="e.g. 5000" required />
+              </div>
+              <div class="field">
+                <label for="exp-date">Date</label>
+                <input id="exp-date" class="input mono" type="date" value="${esc(defaultDate)}" required />
+              </div>
+              <div class="field" style="grid-column: 1 / -1;">
+                <label for="exp-note">Note (optional)</label>
+                <input id="exp-note" class="input" type="text" maxlength="140" placeholder="e.g. Days 1–5 bazaar (rice, chicken, oil)" />
+              </div>
+              <div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Save Expense</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <h2 class="panel-title">Expense Log (${md.expenses.length})</h2>
+          </div>
+          <div class="spend-pills">
+            ${md.summary.members.map(m => `
+              <span class="spend-pill">
+                <span>${esc(m.name)}</span>
+                <span class="mono" style="color:var(--shell);">${fmtMoney(m.spent, c)}</span>
+              </span>
+            `).join('')}
+          </div>
+          ${md.expenses.length === 0 ? '<div class="empty-state">No grocery expenses logged for ' + esc(md.monthKey) + ' yet.</div>' : `
+            <div>
+              ${md.expenses.map(e => {
+                const canDel = state.auth.role === 'Manager' || e.member === state.auth.name || e.addedBy === state.auth.name;
+                return `
+                  <div class="expense-row">
+                    <div>
+                      <div style="font-weight:700;">${esc(e.member)} <span style="font-weight:500;color:var(--ink-secondary);">${e.note ? '· ' + esc(e.note) : ''}</span></div>
+                      <div class="expense-meta mono">${esc(e.date)} · Added by ${esc(e.addedBy)}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class="mono" style="font-weight:700;font-size:15px;">${fmtMoney(e.amount, c)}</span>
+                      ${canDel ? `<button class="btn-icon" data-del-exp="${esc(e.id)}" title="Delete expense" aria-label="Delete expense">${ICONS.trash}</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function renderSummaryTab(md) {
+      const c = md.currency;
+      const s = md.summary;
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Monthly Meal Rate — ${esc(md.monthKey)}</h2>
+              <p class="panel-subtitle">Meal Rate = Total Spent ÷ Total Meals</p>
+            </div>
+            <button id="copy-summary-btn" class="btn btn-sm">${ICONS.copy}<span>Copy Summary</span></button>
+          </div>
+          <div class="ledger-strip">
+            <div class="ledger-cell">
+              <div class="ledger-label">Total Spent</div>
+              <div class="ledger-value">${fmtMoney(s.totalSpent, c)}</div>
+            </div>
+            <div class="ledger-cell">
+              <div class="ledger-label">Total Meals</div>
+              <div class="ledger-value">${s.totalMeals}</div>
+            </div>
+            <div class="ledger-cell">
+              <div class="ledger-label">Meal Rate</div>
+              <div class="ledger-value rate">${fmtMoney(s.mealRate, c)}</div>
+            </div>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th class="num">Meals</th>
+                  <th class="num">Cost</th>
+                  <th class="num">Spent</th>
+                  <th class="num">Net Balance</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${s.members.map(m => {
+                  const cls = m.net > 0.5 ? 'net-pos' : (m.net < -0.5 ? 'net-neg' : 'net-zero');
+                  const bCls = m.status === 'Owed' ? 'badge-emerald' : (m.status === 'Owes' ? 'badge-crimson' : 'badge-neutral');
+                  const sign = m.net > 0 ? '+' : '';
+                  return `
+                    <tr>
+                      <td style="font-weight:700;">${esc(m.name)}</td>
+                      <td class="num mono">${m.meals}</td>
+                      <td class="num mono">${fmtMoney(m.cost, c)}</td>
+                      <td class="num mono">${fmtMoney(m.spent, c)}</td>
+                      <td class="num mono ${cls}">${sign}${fmtMoney(m.net, c)}</td>
+                      <td><span class="badge ${bCls}">${esc(m.status)}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Who Pays Whom</h2>
+              <p class="panel-subtitle">Minimum transfers needed to settle ${esc(md.monthKey)} completely.</p>
+            </div>
+          </div>
+          ${md.transfers.length === 0 ? '<div class="empty-state">Everyone is settled — no transfers needed.</div>' : `
+            <div class="transfer-list">
+              ${md.transfers.map(t => `
+                <div class="transfer-row">
+                  <div class="transfer-route">
+                    <span>${esc(t.from)}</span>
+                    <span class="transfer-arrow">${ICONS.arrow}</span>
+                    <span>${esc(t.to)}</span>
+                  </div>
+                  <div class="transfer-amt">${fmtMoney(t.amount, c)}</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function renderManageTab(md) {
+      const isManager = state.auth.role === 'Manager';
+      // Group consecutive days by cook
+      const stints = [];
+      md.days.forEach(d => {
+        const last = stints[stints.length - 1];
+        if (last && last.cook === d.cook) {
+          last.endDay = d.day;
+          last.endDate = d.date;
+          last.count++;
+        } else {
+          stints.push({ cook: d.cook || 'Unassigned', startDay: d.day, endDay: d.day, startDate: d.date, endDate: d.date, count: 1 });
+        }
+      });
+
+      // Suggest next YYYY-MM
+      const [cy, cm] = md.monthKey.split('-').map(Number);
+      const nextDate = new Date(cy, cm, 1);
+      const nextMonthKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Cook & Grocery Stint Schedule</h2>
+              <p class="panel-subtitle">Each assigned Cook can edit everyone's meals for their stint days.</p>
+            </div>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Cook</th>
+                  <th>Days</th>
+                  <th class="num">Length</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${stints.map(s => `
+                  <tr>
+                    <td style="font-weight:700;">
+                      <span class="stint-legend-item">
+                        <span class="stint-dot" style="background:${getCookColor(s.cook, md.members)}"></span>
+                        <span>${esc(s.cook)}</span>
+                      </span>
+                    </td>
+                    <td class="mono">Day ${s.startDay} – Day ${s.endDay}</td>
+                    <td class="num mono">${s.count}d</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        ${isManager ? `
+          <section class="panel section-gap">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Edit Stint Schedule</h2>
+                <p class="panel-subtitle">Reassign any range of days for swaps, or auto-split the month.</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="stint-form" class="form-grid">
+                <div class="field">
+                  <label for="stint-start">From Day</label>
+                  <input id="stint-start" class="input mono" type="number" min="1" max="${md.daysInMonth}" value="1" required />
+                </div>
+                <div class="field">
+                  <label for="stint-end">To Day</label>
+                  <input id="stint-end" class="input mono" type="number" min="1" max="${md.daysInMonth}" value="5" required />
+                </div>
+                <div class="field">
+                  <label for="stint-cook">Assigned Cook</label>
+                  <select id="stint-cook" class="select">
+                    ${md.members.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-primary" style="width:100%;">Assign Range</button>
+                </div>
+              </form>
+
+              <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:600;color:var(--ink-secondary);">Auto-rotate every</span>
+                <input id="auto-stint-days" class="input mono" type="number" min="1" max="15" value="${md.stintDays || 5}" style="width:68px;padding:6px 8px;" />
+                <span style="font-size:13px;color:var(--ink-secondary);">days</span>
+                <button id="auto-stint-btn" type="button" class="btn btn-sm">Auto-Assign Month</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel section-gap">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Members & PINs</h2>
+                <p class="panel-subtitle">Add a housemate or update an existing member's 4-digit PIN.</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="member-form" class="form-grid">
+                <div class="field">
+                  <label for="mem-name">Name</label>
+                  <input id="mem-name" class="input" type="text" placeholder="e.g. Tanvir" required />
+                </div>
+                <div class="field">
+                  <label for="mem-pin">4-Digit PIN</label>
+                  <input id="mem-pin" class="input mono" type="text" pattern="[0-9]{4}" maxlength="4" placeholder="1234" required />
+                </div>
+                <div class="field">
+                  <label for="mem-role">Role</label>
+                  <select id="mem-role" class="select">
+                    <option value="Member">Member</option>
+                    <option value="Manager">Manager</option>
+                  </select>
+                </div>
+                <div class="field" style="flex-direction:row;align-items:center;gap:8px;padding-bottom:8px;">
+                  <input id="mem-active" type="checkbox" checked />
+                  <label for="mem-active" style="margin:0;">Active</label>
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-primary" style="width:100%;">Save Member</button>
+                </div>
+              </form>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Name</th><th>PIN</th><th>Role</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  ${state.adminMembers.map(m => `
+                    <tr>
+                      <td style="font-weight:700;">${esc(m.name)}</td>
+                      <td class="mono">${esc(m.pin)}</td>
+                      <td>${esc(m.role)}</td>
+                      <td><span class="badge ${m.active ? 'badge-emerald' : 'badge-neutral'}">${m.active ? 'Active' : 'Inactive'}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel section-gap">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Start a New Month</h2>
+                <p class="panel-subtitle">Creates a fresh tab in Google Sheets with live formulas and rotating cook stints.</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="new-month-form" style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
+                <div class="field" style="flex:1;min-width:160px;">
+                  <label for="new-month-key">Month (YYYY-MM)</label>
+                  <input id="new-month-key" class="input mono" type="text" pattern="\\d{4}-\\d{2}" value="${nextMonthKey}" required />
+                </div>
+                <button type="submit" class="btn btn-primary">Create Month Tab</button>
+              </form>
+            </div>
+          </section>
+        ` : ''}
+      `;
+    }
+
+    function bindEvents() {
+      document.getElementById('month-picker')?.addEventListener('change', e => loadMonth(e.target.value));
+      document.getElementById('switch-user-btn')?.addEventListener('click', handleLogout);
+      document.getElementById('install-pwa-btn')?.addEventListener('click', triggerInstallPrompt);
+
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          render();
+          if (state.activeTab === 'meals') scrollSelectedDayIntoView();
+        });
+      });
+
+      document.querySelectorAll('[data-day]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDay = Number(btn.dataset.day);
+          render();
+          scrollSelectedDayIntoView();
+        });
+      });
+
+      document.querySelectorAll('[data-toggle-self]').forEach(el => {
+        el.addEventListener('click', () => {
+          const [type, val] = el.dataset.toggleSelf.split('|');
+          setMeal(state.auth.name, type, Number(val));
+        });
+      });
+
+      document.querySelectorAll('[data-step]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [member, type, val] = btn.dataset.step.split('|');
+          setMeal(member, type, Number(val));
+        });
+      });
+
+      document.querySelectorAll('[data-mark-all]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [type, val] = btn.dataset.markAll.split(':');
+          markAllMeal(type, Number(val));
+        });
+      });
+
+      document.getElementById('expense-form')?.addEventListener('submit', handleAddExpense);
+      document.querySelectorAll('[data-del-exp]').forEach(btn => {
+        btn.addEventListener('click', () => handleDeleteExpense(btn.dataset.delExp));
+      });
+
+      document.getElementById('copy-summary-btn')?.addEventListener('click', copySettlementText);
+      document.getElementById('stint-form')?.addEventListener('submit', handleUpdateStintRange);
+      document.getElementById('auto-stint-btn')?.addEventListener('click', handleAutoStints);
+      document.getElementById('member-form')?.addEventListener('submit', handleSaveMember);
+      document.getElementById('new-month-form')?.addEventListener('submit', handleCreateMonth);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>

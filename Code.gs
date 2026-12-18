@@ -1,0 +1,1070 @@
+/**
+ * MealKhata — Household Meal Rate & Expense Tracker
+ * Google Apps Script Backend (Bound to Google Sheets)
+ *
+ * Zero external hosting: Paste into Extensions -> Apps Script, run setupSpreadsheet() once,
+ * then Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
+ */
+
+var SETTINGS_SHEET_NAME = 'Settings';
+var SUMMARY_TITLE_ROW = 35;
+var SUMMARY_KPI_ROW = 36;
+var SUMMARY_HEADER_ROW = 37;
+var SUMMARY_START_ROW = 38;
+var MAX_SUMMARY_MEMBERS = 16; // Rows 38..53
+var EXPENSE_TITLE_ROW = 55;
+var EXPENSE_HEADER_ROW = 56;
+var EXPENSE_START_ROW = 57;
+
+var DEFAULT_TIMEZONE = 'Asia/Dhaka';
+var DEFAULT_CURRENCY = '৳';
+var DEFAULT_STINT_DAYS = 5;
+
+/**
+ * Serves the Web App UI (or JSON health check when ?ping=1 is passed).
+ */
+function doGet(e) {
+  ensureInitialized_();
+  if (e && e.parameter && e.parameter.ping === '1') {
+    return jsonOutput_({ ok: true, service: 'MealKhata' });
+  }
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('MealKhata — Household Meal Tracker')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * JSON API endpoint for the standalone GitHub Pages PWA.
+ * Accepts text/plain POST body: { "action": "apiLogin", "args": [...] }
+ * Using text/plain avoids CORS OPTIONS preflight while Apps Script returns Access-Control-Allow-Origin: *.
+ */
+function doPost(e) {
+  try {
+    ensureInitialized_();
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var body = JSON.parse(raw);
+    var action = String(body.action || '');
+    var args = Array.isArray(body.args) ? body.args : [];
+    var result = dispatchApiAction_(action, args);
+    return jsonOutput_({ ok: true, data: result });
+  } catch (err) {
+    return jsonOutput_({ ok: false, error: err && err.message ? err.message : String(err) });
+  }
+}
+
+function jsonOutput_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function dispatchApiAction_(action, args) {
+  var handlers = {
+    apiGetBootstrap: apiGetBootstrap,
+    apiLogin: apiLogin,
+    apiGetMonthData: apiGetMonthData,
+    apiSetMeal: apiSetMeal,
+    apiMarkAllMeal: apiMarkAllMeal,
+    apiAddExpense: apiAddExpense,
+    apiDeleteExpense: apiDeleteExpense,
+    apiUpdateStints: apiUpdateStints,
+    apiCreateMonth: apiCreateMonth,
+    apiSaveMember: apiSaveMember,
+    apiGetMembersAdmin: apiGetMembersAdmin
+  };
+  var fn = handlers[action];
+  if (!fn) {
+    throw new Error('Unknown API action: ' + action);
+  }
+  return fn.apply(null, args);
+}
+
+/**
+ * One-click initializer: run this once from the Apps Script editor (or automatically on first load).
+ * Creates the Settings tab and the current month's tab if they don't exist.
+ */
+function setupSpreadsheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var settingsSheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
+
+  var nowMonth = getCurrentMonthKey_(DEFAULT_TIMEZONE);
+
+  if (!settingsSheet) {
+    settingsSheet = ss.insertSheet(SETTINGS_SHEET_NAME);
+    // Remove default Sheet1 if it's empty and we just created Settings
+    var defaultSheet = ss.getSheetByName('Sheet1');
+    if (defaultSheet && defaultSheet.getLastRow() === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(defaultSheet);
+    }
+
+    settingsSheet.getRange('A1:D1').setValues([['Name', 'PIN', 'Role', 'Active']]);
+    var sampleMembers = [
+      ['Member A', '1111', 'Manager', true],
+      ['Member B', '2222', 'Member', true],
+      ['Member C', '3333', 'Member', true],
+      ['Member D', '4444', 'Member', true],
+      ['Member E', '5555', 'Member', true],
+      ['Member F', '6666', 'Member', true]
+    ];
+    settingsSheet.getRange(2, 1, sampleMembers.length, 4).setValues(sampleMembers);
+    settingsSheet.getRange('B2:B20').setNumberFormat('@'); // Keep leading zeros in PINs
+
+    settingsSheet.getRange('F1:G1').setValues([['Config Key', 'Value']]);
+    settingsSheet.getRange('F2:G5').setValues([
+      ['Timezone', DEFAULT_TIMEZONE],
+      ['Currency', DEFAULT_CURRENCY],
+      ['StintDays', DEFAULT_STINT_DAYS],
+      ['ActiveMonth', nowMonth]
+    ]);
+    settingsSheet.getRange('G5').setNumberFormat('@');
+
+    // Clean visual formatting for Settings
+    settingsSheet.getRange('A1:D1').setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold');
+    settingsSheet.getRange('F1:G1').setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold');
+    settingsSheet.setFrozenRows(1);
+    settingsSheet.autoResizeColumns(1, 7);
+  }
+
+  var config = readConfig_(ss);
+  var activeMonth = config.ActiveMonth || nowMonth;
+  if (!ss.getSheetByName(activeMonth)) {
+    createMonthSheetInternal_(ss, activeMonth, config);
+  }
+
+  return { ok: true, activeMonth: activeMonth };
+}
+
+/* ============================================================================
+ * PUBLIC API (Called from Index.html via google.script.run)
+ * ========================================================================== */
+
+/**
+ * Returns public bootstrap info (member names without PINs, available months, today's date).
+ */
+function apiGetBootstrap() {
+  ensureInitialized_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var config = readConfig_(ss);
+  var members = readMembers_(ss);
+  var tz = config.Timezone || DEFAULT_TIMEZONE;
+
+  return {
+    ok: true,
+    members: members.filter(function(m) { return m.active; }).map(function(m) {
+      return { name: m.name, role: m.role };
+    }),
+    months: listMonthSheets_(ss),
+    activeMonth: config.ActiveMonth || getCurrentMonthKey_(tz),
+    today: getTodayStr_(tz),
+    currency: config.Currency || DEFAULT_CURRENCY,
+    timezone: tz,
+    stintDays: Number(config.StintDays) || DEFAULT_STINT_DAYS
+  };
+}
+
+/**
+ * Authenticates a housemate by Name + 4-digit PIN.
+ */
+function apiLogin(name, pin) {
+  ensureInitialized_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var members = readMembers_(ss);
+  var cleanName = String(name || '').trim();
+  var cleanPin = String(pin || '').trim();
+
+  for (var i = 0; i < members.length; i++) {
+    if (members[i].name === cleanName && members[i].active) {
+      if (String(members[i].pin) === cleanPin) {
+        return {
+          ok: true,
+          user: { name: members[i].name, role: members[i].role },
+          bootstrap: apiGetBootstrap()
+        };
+      }
+      return { ok: false, error: 'Incorrect PIN. Please try again.' };
+    }
+  }
+  return { ok: false, error: 'Member not found or inactive.' };
+}
+
+/**
+ * Returns complete data for a month: meals, cook stints, expenses, live summary, and settlement plan.
+ */
+function apiGetMonthData(monthKey, auth) {
+  ensureInitialized_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var user = verifyAuth_(ss, auth);
+  var config = readConfig_(ss);
+  var tz = config.Timezone || DEFAULT_TIMEZONE;
+  var key = sanitizeMonthKey_(monthKey || config.ActiveMonth || getCurrentMonthKey_(tz));
+
+  var sheet = ss.getSheetByName(key);
+  if (!sheet) {
+    throw new Error('Month sheet "' + key + '" does not exist.');
+  }
+
+  return buildMonthPayload_(ss, sheet, key, user, config, tz);
+}
+
+/**
+ * Updates a single member's Lunch or Dinner count for a specific day.
+ */
+function apiSetMeal(monthKey, day, targetMember, mealType, count, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var dayNum = Number(day);
+    var daysInMonth = getDaysInMonth_(key);
+    if (isNaN(dayNum) || dayNum < 1 || dayNum > daysInMonth) {
+      throw new Error('Invalid day: ' + day);
+    }
+
+    var safeCount = Math.max(0, Math.min(20, Math.floor(Number(count) || 0)));
+    var typeKey = String(mealType || '').toUpperCase();
+    if (typeKey !== 'L' && typeKey !== 'D') {
+      throw new Error('Invalid meal type. Expected L or D.');
+    }
+
+    var row = 2 + dayNum;
+    var dayDateStr = formatDayDate_(key, dayNum);
+    var dayCook = String(sheet.getRange(row, 3).getValue() || '').trim();
+    var todayStr = getTodayStr_(tz);
+
+    var perm = canEditMeal_(user, targetMember, dayDateStr, todayStr, dayCook);
+    if (!perm.allowed) {
+      throw new Error(perm.reason);
+    }
+
+    var colMap = getMonthMemberColumns_(sheet);
+    var memberCols = colMap[targetMember];
+    if (!memberCols) {
+      throw new Error('Member "' + targetMember + '" is not in sheet ' + key);
+    }
+
+    var targetCol = typeKey === 'L' ? memberCols.lCol : memberCols.dCol;
+    sheet.getRange(row, targetCol).setValue(safeCount);
+    SpreadsheetApp.flush();
+
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Cook or Manager 1-tap shortcut: sets every member's Lunch or Dinner for a day to `count` (0 or 1).
+ */
+function apiMarkAllMeal(monthKey, day, mealType, count, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var dayNum = Number(day);
+    var daysInMonth = getDaysInMonth_(key);
+    if (isNaN(dayNum) || dayNum < 1 || dayNum > daysInMonth) {
+      throw new Error('Invalid day: ' + day);
+    }
+
+    var safeCount = Math.max(0, Math.min(10, Math.floor(Number(count) || 0)));
+    var typeKey = String(mealType || '').toUpperCase();
+    if (typeKey !== 'L' && typeKey !== 'D') {
+      throw new Error('Invalid meal type. Expected L or D.');
+    }
+
+    var row = 2 + dayNum;
+    var dayCook = String(sheet.getRange(row, 3).getValue() || '').trim();
+    if (user.role !== 'Manager' && dayCook !== user.name) {
+      throw new Error('Only the assigned Cook (' + (dayCook || 'unassigned') + ') or Manager can mark everyone.');
+    }
+
+    var colMap = getMonthMemberColumns_(sheet);
+    var memberNames = Object.keys(colMap);
+    for (var i = 0; i < memberNames.length; i++) {
+      var cols = colMap[memberNames[i]];
+      var col = typeKey === 'L' ? cols.lCol : cols.dCol;
+      sheet.getRange(row, col).setValue(safeCount);
+    }
+    SpreadsheetApp.flush();
+
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Adds a grocery / bazaar expense entry to the month's Expense Log.
+ */
+function apiAddExpense(monthKey, expense, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var amount = Number(expense.amount);
+    if (isNaN(amount) || amount <= 0) {
+      throw new Error('Please enter a valid amount greater than 0.');
+    }
+
+    var memberName = String(expense.member || user.name).trim();
+    var note = String(expense.note || '').trim().slice(0, 140);
+    var dateStr = String(expense.date || getTodayStr_(tz)).trim();
+
+    var colMap = getMonthMemberColumns_(sheet);
+    if (!colMap[memberName]) {
+      throw new Error('Member "' + memberName + '" is not in this month sheet.');
+    }
+
+    var nextRow = findNextExpenseRow_(sheet);
+    var expId = 'EXP-' + new Date().getTime().toString(36).toUpperCase();
+    sheet.getRange(nextRow, 1, 1, 6).setValues([[expId, dateStr, memberName, Math.round(amount * 100) / 100, note, user.name]]);
+    sheet.getRange(nextRow, 2).setNumberFormat('@');
+    sheet.getRange(nextRow, 4).setNumberFormat('#,##0.##');
+    SpreadsheetApp.flush();
+
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Deletes an expense entry (allowed for the person who added it, the member it belongs to, or Manager).
+ */
+function apiDeleteExpense(monthKey, expenseId, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var lastRow = Math.max(sheet.getLastRow(), EXPENSE_START_ROW);
+    var numRows = lastRow - EXPENSE_START_ROW + 1;
+    var values = sheet.getRange(EXPENSE_START_ROW, 1, numRows, 6).getValues();
+
+    var foundRow = -1;
+    for (var i = 0; i < values.length; i++) {
+      if (String(values[i][0]) === String(expenseId)) {
+        var rowMember = String(values[i][2]);
+        var rowAddedBy = String(values[i][5]);
+        if (user.role !== 'Manager' && rowMember !== user.name && rowAddedBy !== user.name) {
+          throw new Error('You can only delete your own expense entries.');
+        }
+        foundRow = EXPENSE_START_ROW + i;
+        break;
+      }
+    }
+
+    if (foundRow === -1) {
+      throw new Error('Expense entry not found.');
+    }
+
+    sheet.deleteRow(foundRow);
+    SpreadsheetApp.flush();
+
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Manager-only: Updates the Cook Stint schedule for a range of days or auto-generates equal stints.
+ */
+function apiUpdateStints(monthKey, payload, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    if (user.role !== 'Manager') {
+      throw new Error('Only a Manager can update the Cook Stint schedule.');
+    }
+
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var daysInMonth = getDaysInMonth_(key);
+
+    if (payload && payload.mode === 'auto') {
+      var stintDays = Math.max(1, Math.min(31, Number(payload.stintDays) || Number(config.StintDays) || DEFAULT_STINT_DAYS));
+      var activeMembers = Object.keys(getMonthMemberColumns_(sheet));
+      if (activeMembers.length === 0) throw new Error('No members in this month.');
+      var cookValues = [];
+      for (var d = 1; d <= daysInMonth; d++) {
+        var idx = Math.floor((d - 1) / stintDays) % activeMembers.length;
+        cookValues.push([activeMembers[idx]]);
+      }
+      sheet.getRange(3, 3, daysInMonth, 1).setValues(cookValues);
+    } else {
+      var startDay = Math.max(1, Math.min(daysInMonth, Number(payload.startDay)));
+      var endDay = Math.max(startDay, Math.min(daysInMonth, Number(payload.endDay)));
+      var cookName = String(payload.cook || '').trim();
+      var rangeValues = [];
+      for (var day = startDay; day <= endDay; day++) {
+        rangeValues.push([cookName]);
+      }
+      sheet.getRange(2 + startDay, 3, endDay - startDay + 1, 1).setValues(rangeValues);
+    }
+
+    SpreadsheetApp.flush();
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Manager-only: Creates a new YYYY-MM tab and sets it as the active month.
+ */
+function apiCreateMonth(monthKey, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    if (user.role !== 'Manager') {
+      throw new Error('Only a Manager can start a new month.');
+    }
+
+    var key = sanitizeMonthKey_(monthKey);
+    if (ss.getSheetByName(key)) {
+      throw new Error('Month "' + key + '" already exists.');
+    }
+
+    var config = readConfig_(ss);
+    createMonthSheetInternal_(ss, key, config);
+    writeConfigValue_(ss, 'ActiveMonth', key);
+    SpreadsheetApp.flush();
+
+    return {
+      ok: true,
+      monthKey: key,
+      months: listMonthSheets_(ss)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Manager-only: Add or update a member in Settings (and optionally add them to the current month sheet).
+ */
+function apiSaveMember(payload, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    if (user.role !== 'Manager') {
+      throw new Error('Only a Manager can manage members.');
+    }
+
+    var settingsSheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
+    var name = String(payload.name || '').trim();
+    var pin = String(payload.pin || '').trim();
+    var role = payload.role === 'Manager' ? 'Manager' : 'Member';
+    var active = payload.active !== false;
+
+    if (!name) throw new Error('Member name is required.');
+    if (!/^\d{4}$/.test(pin)) throw new Error('PIN must be exactly 4 digits.');
+
+    var members = readMembers_(ss);
+    var existingIdx = -1;
+    for (var i = 0; i < members.length; i++) {
+      if (members[i].name.toLowerCase() === name.toLowerCase()) {
+        existingIdx = i;
+        break;
+      }
+    }
+
+    if (existingIdx >= 0) {
+      var rowNum = existingIdx + 2;
+      settingsSheet.getRange(rowNum, 1, 1, 4).setValues([[name, pin, role, active]]);
+      settingsSheet.getRange(rowNum, 2).setNumberFormat('@');
+    } else {
+      if (members.length >= MAX_SUMMARY_MEMBERS) {
+        throw new Error('Maximum of ' + MAX_SUMMARY_MEMBERS + ' members supported.');
+      }
+      var newRow = members.length + 2;
+      settingsSheet.getRange(newRow, 1, 1, 4).setValues([[name, pin, role, active]]);
+      settingsSheet.getRange(newRow, 2).setNumberFormat('@');
+
+      // Also add this new member to the currently viewed month sheet if provided
+      if (payload.monthKey) {
+        var monthSheet = ss.getSheetByName(sanitizeMonthKey_(payload.monthKey));
+        if (monthSheet) {
+          addMemberColumnsToMonthSheet_(monthSheet, name);
+        }
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return {
+      ok: true,
+      members: readMembers_(ss).map(function(m) {
+        return { name: m.name, pin: m.pin, role: m.role, active: m.active };
+      })
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Manager-only: Returns full member list (including PINs and inactive members) for the Manage tab.
+ */
+function apiGetMembersAdmin(auth) {
+  ensureInitialized_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var user = verifyAuth_(ss, auth);
+  if (user.role !== 'Manager') {
+    throw new Error('Only a Manager can view member PINs.');
+  }
+  return {
+    ok: true,
+    members: readMembers_(ss)
+  };
+}
+
+/* ============================================================================
+ * INTERNAL HELPERS
+ * ========================================================================== */
+
+function ensureInitialized_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName(SETTINGS_SHEET_NAME)) {
+    setupSpreadsheet();
+  }
+}
+
+function readConfig_(ss) {
+  var sheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
+  var values = sheet.getRange('F2:G10').getValues();
+  var cfg = {};
+  for (var i = 0; i < values.length; i++) {
+    var k = String(values[i][0] || '').trim();
+    if (k) cfg[k] = values[i][1];
+  }
+  return cfg;
+}
+
+function writeConfigValue_(ss, key, value) {
+  var sheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
+  var values = sheet.getRange('F2:G10').getValues();
+  for (var i = 0; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === key) {
+      sheet.getRange(i + 2, 7).setNumberFormat('@').setValue(String(value));
+      return;
+    }
+  }
+}
+
+function readMembers_(ss) {
+  var sheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
+  var lastRow = Math.max(2, sheet.getLastRow());
+  var values = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  var members = [];
+  for (var i = 0; i < values.length; i++) {
+    var name = String(values[i][0] || '').trim();
+    if (!name) continue;
+    members.push({
+      name: name,
+      pin: String(values[i][1] || '').trim(),
+      role: String(values[i][2] || 'Member').trim() === 'Manager' ? 'Manager' : 'Member',
+      active: values[i][3] === true || String(values[i][3]).toUpperCase() === 'TRUE'
+    });
+  }
+  return members;
+}
+
+function verifyAuth_(ss, auth) {
+  if (!auth || !auth.name || !auth.pin) {
+    throw new Error('Authentication required. Please sign in.');
+  }
+  var members = readMembers_(ss);
+  for (var i = 0; i < members.length; i++) {
+    if (members[i].name === String(auth.name).trim() &&
+        String(members[i].pin) === String(auth.pin).trim() &&
+        members[i].active) {
+      return { name: members[i].name, role: members[i].role };
+    }
+  }
+  throw new Error('Invalid session or PIN changed. Please sign in again.');
+}
+
+function listMonthSheets_(ss) {
+  var sheets = ss.getSheets();
+  var months = [];
+  for (var i = 0; i < sheets.length; i++) {
+    var n = sheets[i].getName();
+    if (/^\d{4}-\d{2}$/.test(n)) {
+      months.push(n);
+    }
+  }
+  months.sort().reverse();
+  return months;
+}
+
+function sanitizeMonthKey_(key) {
+  var s = String(key || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(s)) {
+    throw new Error('Invalid month format. Expected YYYY-MM (e.g. 2026-12).');
+  }
+  return s;
+}
+
+function getCurrentMonthKey_(tz) {
+  return Utilities.formatDate(new Date(), tz || DEFAULT_TIMEZONE, 'yyyy-MM');
+}
+
+function getTodayStr_(tz) {
+  return Utilities.formatDate(new Date(), tz || DEFAULT_TIMEZONE, 'yyyy-MM-dd');
+}
+
+function getDaysInMonth_(monthKey) {
+  var parts = monthKey.split('-');
+  var year = Number(parts[0]);
+  var month = Number(parts[1]);
+  return new Date(year, month, 0).getDate();
+}
+
+function formatDayDate_(monthKey, dayNum) {
+  return monthKey + '-' + (dayNum < 10 ? '0' + dayNum : String(dayNum));
+}
+
+function colToLetter_(col) {
+  var temp = '';
+  var letter = '';
+  while (col > 0) {
+    temp = (col - 1) % 26;
+    letter = String.fromCharCode(temp + 65) + letter;
+    col = (col - temp - 1) / 26;
+  }
+  return letter;
+}
+
+/**
+ * Permission rule:
+ * - Manager: can edit anyone on any day.
+ * - Assigned Cook for that day: can edit anyone on that day (including past days in their stint).
+ * - Regular Member: can edit only their own meals, and only for Today or Future days.
+ */
+function canEditMeal_(user, targetMember, dayDateStr, todayDateStr, dayCookName) {
+  if (user.role === 'Manager') {
+    return { allowed: true };
+  }
+  if (dayCookName && dayCookName === user.name) {
+    return { allowed: true };
+  }
+  if (targetMember !== user.name) {
+    return { allowed: false, reason: 'Only the Cook on duty (' + (dayCookName || 'unassigned') + ') or Manager can edit another member\'s meals.' };
+  }
+  if (dayDateStr < todayDateStr) {
+    return { allowed: false, reason: 'Past days are locked. Ask that stint\'s Cook (' + (dayCookName || 'Manager') + ') or Manager to update it.' };
+  }
+  return { allowed: true };
+}
+
+/**
+ * Creates a formatted, formula-driven monthly sheet (YYYY-MM).
+ */
+function createMonthSheetInternal_(ss, monthKey, config) {
+  var sheet = ss.insertSheet(monthKey);
+  var members = readMembers_(ss).filter(function(m) { return m.active; });
+  var stintDays = Number(config.StintDays) || DEFAULT_STINT_DAYS;
+  var daysInMonth = getDaysInMonth_(monthKey);
+
+  // Title banner
+  var totalCols = 3 + members.length * 2 + 1;
+  sheet.getRange(1, 1).setValue('MealKhata — ' + monthKey);
+  sheet.getRange(1, 1, 1, totalCols).merge()
+    .setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(12);
+
+  // Meal Matrix headers (Row 2)
+  var headers = ['Day', 'Date', 'Cook'];
+  for (var i = 0; i < members.length; i++) {
+    headers.push(members[i].name + ' (L)');
+    headers.push(members[i].name + ' (D)');
+  }
+  headers.push('Daily Total');
+  sheet.getRange(2, 1, 1, headers.length).setValues([headers])
+    .setBackground('#E8F0ED').setFontWeight('bold').setHorizontalAlignment('center');
+
+  // Meal Matrix rows (Rows 3..2+daysInMonth)
+  var matrixRows = [];
+  var firstMealColLetter = colToLetter_(4);
+  var lastMealColLetter = colToLetter_(3 + members.length * 2);
+
+  for (var d = 1; d <= daysInMonth; d++) {
+    var rowNum = 2 + d;
+    var cookName = members.length > 0 ? members[Math.floor((d - 1) / stintDays) % members.length].name : '';
+    var row = [d, formatDayDate_(monthKey, d), cookName];
+    for (var m = 0; m < members.length; m++) {
+      row.push(0, 0);
+    }
+    if (members.length > 0) {
+      row.push('=SUM(' + firstMealColLetter + rowNum + ':' + lastMealColLetter + rowNum + ')');
+    } else {
+      row.push(0);
+    }
+    matrixRows.push(row);
+  }
+  sheet.getRange(3, 1, daysInMonth, headers.length).setValues(matrixRows);
+  sheet.getRange(3, 2, daysInMonth, 1).setNumberFormat('@');
+  sheet.getRange(3, 4, daysInMonth, members.length * 2 + 1).setHorizontalAlignment('center');
+
+  // Rebuild Summary formulas
+  writeSummarySection_(sheet, members.map(function(m) { return m.name; }), daysInMonth);
+
+  // Expense Log section (Row 55+)
+  sheet.getRange(EXPENSE_TITLE_ROW, 1, 1, 6).merge()
+    .setValue('EXPENSE LOG')
+    .setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold');
+  sheet.getRange(EXPENSE_HEADER_ROW, 1, 1, 6)
+    .setValues([['Expense ID', 'Date', 'Member', 'Amount (৳)', 'Note', 'Added By']])
+    .setBackground('#E8F0ED').setFontWeight('bold');
+
+  sheet.setFrozenRows(2);
+  sheet.autoResizeColumns(1, Math.max(6, headers.length));
+  return sheet;
+}
+
+/**
+ * Writes the live Google Sheets formula Summary & Settlement section (Rows 35..53).
+ */
+function writeSummarySection_(sheet, memberNames, daysInMonth) {
+  var lastDayRow = 2 + daysInMonth;
+  var totalColIdx = 4 + memberNames.length * 2;
+  var totalColLetter = colToLetter_(totalColIdx);
+
+  // Clear existing summary rows
+  sheet.getRange(SUMMARY_TITLE_ROW, 1, MAX_SUMMARY_MEMBERS + 4, 6).clearContent();
+
+  sheet.getRange(SUMMARY_TITLE_ROW, 1, 1, 6).merge()
+    .setValue('MONTHLY SUMMARY & SETTLEMENT')
+    .setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold');
+
+  // Row 36: KPIs
+  sheet.getRange(SUMMARY_KPI_ROW, 1, 1, 6).setValues([[
+    'Total Meals',
+    '=SUM(' + totalColLetter + '3:' + totalColLetter + lastDayRow + ')',
+    'Total Spent (৳)',
+    '=SUM(D' + EXPENSE_START_ROW + ':D500)',
+    'Meal Rate (৳/meal)',
+    '=IF(B' + SUMMARY_KPI_ROW + '>0, D' + SUMMARY_KPI_ROW + '/B' + SUMMARY_KPI_ROW + ', 0)'
+  ]]);
+  sheet.getRange(SUMMARY_KPI_ROW, 1).setFontWeight('bold');
+  sheet.getRange(SUMMARY_KPI_ROW, 3).setFontWeight('bold');
+  sheet.getRange(SUMMARY_KPI_ROW, 5).setFontWeight('bold');
+  sheet.getRange(SUMMARY_KPI_ROW, 4).setNumberFormat('#,##0.00');
+  sheet.getRange(SUMMARY_KPI_ROW, 6).setNumberFormat('#,##0.00');
+
+  // Row 37: Per-member table headers
+  sheet.getRange(SUMMARY_HEADER_ROW, 1, 1, 6)
+    .setValues([['Member', 'Total Meals', 'Meal Cost (৳)', 'Total Spent (৳)', 'Net Balance (৳)', 'Status']])
+    .setBackground('#E8F0ED').setFontWeight('bold');
+
+  // Rows 38..: Per-member formulas
+  var summaryRows = [];
+  for (var i = 0; i < memberNames.length; i++) {
+    var rowNum = SUMMARY_START_ROW + i;
+    var lLetter = colToLetter_(4 + i * 2);
+    var dLetter = colToLetter_(5 + i * 2);
+    summaryRows.push([
+      memberNames[i],
+      '=SUM(' + lLetter + '3:' + dLetter + lastDayRow + ')',
+      '=B' + rowNum + '*$F$' + SUMMARY_KPI_ROW,
+      '=SUMIF($C$' + EXPENSE_START_ROW + ':$C$500, A' + rowNum + ', $D$' + EXPENSE_START_ROW + ':$D$500)',
+      '=D' + rowNum + '-C' + rowNum,
+      '=IF(E' + rowNum + '>0.5, "Owed", IF(E' + rowNum + '<-0.5, "Owes", "Settled"))'
+    ]);
+  }
+  if (summaryRows.length > 0) {
+    sheet.getRange(SUMMARY_START_ROW, 1, summaryRows.length, 6).setValues(summaryRows);
+    sheet.getRange(SUMMARY_START_ROW, 3, summaryRows.length, 3).setNumberFormat('#,##0.00');
+  }
+}
+
+/**
+ * Adds a newly registered member's (L) and (D) columns into an existing month sheet.
+ */
+function addMemberColumnsToMonthSheet_(sheet, memberName) {
+  var colMap = getMonthMemberColumns_(sheet);
+  if (colMap[memberName]) return;
+
+  var existingMembers = Object.keys(colMap);
+  var insertAtCol = 4 + existingMembers.length * 2; // Right before Daily Total
+  sheet.insertColumnsBefore(insertAtCol, 2);
+
+  sheet.getRange(2, insertAtCol, 1, 2).setValues([[memberName + ' (L)', memberName + ' (D)']])
+    .setBackground('#E8F0ED').setFontWeight('bold').setHorizontalAlignment('center');
+
+  var daysInMonth = getDaysInMonth_(sheet.getName());
+  var zeros = [];
+  for (var d = 0; d < daysInMonth; d++) zeros.push([0, 0]);
+  sheet.getRange(3, insertAtCol, daysInMonth, 2).setValues(zeros).setHorizontalAlignment('center');
+
+  // Update Daily Total formulas
+  var newTotalCol = insertAtCol + 2;
+  var firstLetter = colToLetter_(4);
+  var lastLetter = colToLetter_(insertAtCol + 1);
+  var formulas = [];
+  for (var day = 1; day <= daysInMonth; day++) {
+    formulas.push(['=SUM(' + firstLetter + (2 + day) + ':' + lastLetter + (2 + day) + ')']);
+  }
+  sheet.getRange(3, newTotalCol, daysInMonth, 1).setFormulas(formulas);
+
+  existingMembers.push(memberName);
+  writeSummarySection_(sheet, existingMembers, daysInMonth);
+}
+
+/**
+ * Parses Row 2 headers of a month sheet to map each member name to their L and D column indices.
+ */
+function getMonthMemberColumns_(sheet) {
+  var lastCol = sheet.getLastColumn();
+  if (lastCol < 4) return {};
+  var headers = sheet.getRange(2, 1, 1, lastCol).getValues()[0];
+  var map = {};
+  for (var c = 3; c < headers.length; c++) {
+    var h = String(headers[c] || '').trim();
+    if (h === 'Daily Total' || !h) continue;
+    var matchL = h.match(/^(.+)\s+\(L\)$/);
+    var matchD = h.match(/^(.+)\s+\(D\)$/);
+    if (matchL) {
+      var nameL = matchL[1].trim();
+      if (!map[nameL]) map[nameL] = {};
+      map[nameL].lCol = c + 1;
+    } else if (matchD) {
+      var nameD = matchD[1].trim();
+      if (!map[nameD]) map[nameD] = {};
+      map[nameD].dCol = c + 1;
+    }
+  }
+  return map;
+}
+
+function findNextExpenseRow_(sheet) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < EXPENSE_START_ROW) return EXPENSE_START_ROW;
+  var ids = sheet.getRange(EXPENSE_START_ROW, 1, lastRow - EXPENSE_START_ROW + 1, 1).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0] || '').trim() !== '') {
+      return EXPENSE_START_ROW + i + 1;
+    }
+  }
+  return EXPENSE_START_ROW;
+}
+
+/**
+ * Reads all month data and computes summary + minimum-transfer settlement plan.
+ */
+function buildMonthPayload_(ss, sheet, monthKey, user, config, tz) {
+  var daysInMonth = getDaysInMonth_(monthKey);
+  var todayStr = getTodayStr_(tz);
+  var colMap = getMonthMemberColumns_(sheet);
+  var memberNames = Object.keys(colMap);
+  var lastCol = sheet.getLastColumn();
+
+  var matrixValues = sheet.getRange(3, 1, daysInMonth, lastCol).getValues();
+  var mealTotalsByMember = {};
+  for (var m = 0; m < memberNames.length; m++) {
+    mealTotalsByMember[memberNames[m]] = 0;
+  }
+
+  var days = [];
+  var grandTotalMeals = 0;
+
+  for (var d = 0; d < daysInMonth; d++) {
+    var row = matrixValues[d];
+    var dayNum = d + 1;
+    var dateStr = formatDayDate_(monthKey, dayNum);
+    var cook = String(row[2] || '').trim();
+    var dayMeals = {};
+    var dayTotal = 0;
+
+    for (var j = 0; j < memberNames.length; j++) {
+      var mName = memberNames[j];
+      var cols = colMap[mName];
+      var lVal = Math.max(0, Number(row[cols.lCol - 1]) || 0);
+      var dVal = Math.max(0, Number(row[cols.dCol - 1]) || 0);
+      dayMeals[mName] = { l: lVal, d: dVal };
+      mealTotalsByMember[mName] += (lVal + dVal);
+      dayTotal += (lVal + dVal);
+    }
+
+    grandTotalMeals += dayTotal;
+    days.push({
+      day: dayNum,
+      date: dateStr,
+      cook: cook,
+      total: dayTotal,
+      meals: dayMeals
+    });
+  }
+
+  // Read expenses
+  var expenses = [];
+  var spentByMember = {};
+  for (var k = 0; k < memberNames.length; k++) {
+    spentByMember[memberNames[k]] = 0;
+  }
+  var grandTotalSpent = 0;
+
+  var sheetLastRow = sheet.getLastRow();
+  if (sheetLastRow >= EXPENSE_START_ROW) {
+    var expValues = sheet.getRange(EXPENSE_START_ROW, 1, sheetLastRow - EXPENSE_START_ROW + 1, 6).getValues();
+    for (var e = 0; e < expValues.length; e++) {
+      var expId = String(expValues[e][0] || '').trim();
+      if (!expId) continue;
+      var expDate = String(expValues[e][1] || '').trim();
+      var expMember = String(expValues[e][2] || '').trim();
+      var expAmount = Number(expValues[e][3]) || 0;
+      var expNote = String(expValues[e][4] || '').trim();
+      var expAddedBy = String(expValues[e][5] || '').trim();
+
+      expenses.push({
+        id: expId,
+        date: expDate,
+        member: expMember,
+        amount: expAmount,
+        note: expNote,
+        addedBy: expAddedBy
+      });
+
+      if (spentByMember[expMember] === undefined) spentByMember[expMember] = 0;
+      spentByMember[expMember] += expAmount;
+      grandTotalSpent += expAmount;
+    }
+  }
+
+  // Compute summary & transfers
+  var calc = computeSummaryAndSettlement_(memberNames, mealTotalsByMember, spentByMember);
+
+  return {
+    ok: true,
+    monthKey: monthKey,
+    daysInMonth: daysInMonth,
+    today: todayStr,
+    currency: config.Currency || DEFAULT_CURRENCY,
+    stintDays: Number(config.StintDays) || DEFAULT_STINT_DAYS,
+    months: listMonthSheets_(ss),
+    user: user,
+    members: memberNames,
+    days: days,
+    expenses: expenses.reverse(), // Most recent first
+    summary: calc.summary,
+    transfers: calc.transfers
+  };
+}
+
+/**
+ * Pure settlement math: meal rate, individual balances, and greedy minimum transfers.
+ */
+function computeSummaryAndSettlement_(memberNames, mealTotalsByMember, spentByMember) {
+  var totalMeals = 0;
+  var totalSpent = 0;
+
+  for (var i = 0; i < memberNames.length; i++) {
+    totalMeals += Number(mealTotalsByMember[memberNames[i]] || 0);
+    totalSpent += Number(spentByMember[memberNames[i]] || 0);
+  }
+
+  var mealRate = totalMeals > 0 ? (totalSpent / totalMeals) : 0;
+  var rows = [];
+  var creditors = [];
+  var debtors = [];
+
+  for (var j = 0; j < memberNames.length; j++) {
+    var name = memberNames[j];
+    var meals = Number(mealTotalsByMember[name] || 0);
+    var spent = Math.round(Number(spentByMember[name] || 0) * 100) / 100;
+    var cost = Math.round((meals * mealRate) * 100) / 100;
+    var net = Math.round((spent - cost) * 100) / 100;
+    var status = net > 0.5 ? 'Owed' : (net < -0.5 ? 'Owes' : 'Settled');
+
+    rows.push({
+      name: name,
+      meals: meals,
+      cost: cost,
+      spent: spent,
+      net: net,
+      status: status
+    });
+
+    if (net > 0.5) {
+      creditors.push({ name: name, amount: net });
+    } else if (net < -0.5) {
+      debtors.push({ name: name, amount: -net });
+    }
+  }
+
+  creditors.sort(function(a, b) { return b.amount - a.amount; });
+  debtors.sort(function(a, b) { return b.amount - a.amount; });
+
+  var transfers = [];
+  var ci = 0;
+  var di = 0;
+  while (ci < creditors.length && di < debtors.length) {
+    var pay = Math.min(creditors[ci].amount, debtors[di].amount);
+    if (pay >= 0.5) {
+      transfers.push({
+        from: debtors[di].name,
+        to: creditors[ci].name,
+        amount: Math.round(pay * 100) / 100
+      });
+    }
+    creditors[ci].amount = Math.round((creditors[ci].amount - pay) * 100) / 100;
+    debtors[di].amount = Math.round((debtors[di].amount - pay) * 100) / 100;
+    if (creditors[ci].amount < 0.5) ci++;
+    if (debtors[di].amount < 0.5) di++;
+  }
+
+  return {
+    summary: {
+      totalMeals: totalMeals,
+      totalSpent: Math.round(totalSpent * 100) / 100,
+      mealRate: Math.round(mealRate * 100) / 100,
+      members: rows
+    },
+    transfers: transfers
+  };
+}

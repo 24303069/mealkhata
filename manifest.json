@@ -1,0 +1,25 @@
+{
+  "name": "MealKhata — Household Meal Tracker",
+  "short_name": "MealKhata",
+  "description": "Track shared household daily meals, 5-day cook stints, bazaar expenses, and monthly meal rates in Google Sheets.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F3EC",
+  "theme_color": "#133B34",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
