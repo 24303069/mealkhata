@@ -456,8 +456,97 @@
     }
 
     /* ========================================================================
-       SIGNATURE MOVE: 30-DAY COOK STINT TIMELINE STRIP
+       MEALS DASHBOARD BAR & 30-DAY COOK STINT TIMELINE STRIP
     ======================================================================== */
+    .dash-date-bar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .day-nav-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .day-nav-btn {
+      appearance: none;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+    .day-nav-btn:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--shell); }
+    .day-nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .dash-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      background: var(--surface-subtle);
+    }
+
+    .dash-stat {
+      padding: 14px 14px 13px;
+      border-right: 1px solid var(--border);
+      min-width: 0;
+    }
+    .dash-stat:last-child { border-right: none; }
+
+    .dash-stat-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dash-stat-value {
+      margin-top: 4px;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .dash-stat-value.accent { color: var(--shell); }
+    .dash-stat-cook-name {
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dash-stat-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 480px) {
+      .dash-stat { padding: 11px 10px; }
+      .dash-stat-value { font-size: 17px; }
+      .dash-stat-cook-name { font-size: 14px; }
+    }
+
     .timeline-panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -1731,20 +1820,76 @@
       const canEditSelf = canEditOthers || !isPast;
 
       const myMeal = dayObj.meals[myName] || { l: 0, d: 0 };
+      const mySummary = (md.summary && md.summary.members || []).find(m => m.name === myName) || { meals: 0 };
+      const cookName = dayObj.cook || 'Unassigned';
+      const cookColor = dayObj.cook ? getCookColor(dayObj.cook, md.members) : 'var(--border-strong)';
 
       // Unique cooks legend
       const cooksSeen = [...new Set(md.days.map(d => d.cook).filter(Boolean))];
 
       return `
-        <section class="timeline-panel">
-          <div class="timeline-head">
-            <div>
+        <section class="panel">
+          <div class="dash-date-bar">
+            <div class="day-nav-group">
+              <button class="day-nav-btn" data-day-delta="-1" ${state.selectedDay <= 1 ? 'disabled' : ''} aria-label="Previous day">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
               <div class="timeline-date-label">${esc(formatHumanDate(dayObj.date))}${dayObj.date === md.today ? ' · Today' : ''}</div>
+              <button class="day-nav-btn" data-day-delta="1" ${state.selectedDay >= md.daysInMonth ? 'disabled' : ''} aria-label="Next day">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span class="badge badge-cook">${ICONS.cook} Cook: ${esc(dayObj.cook || 'Unassigned')}</span>
-              <span class="badge badge-neutral mono">${dayObj.total} meals</span>
+            <span class="badge badge-neutral mono">${dayObj.total} meals today</span>
+          </div>
+
+          <div class="dash-stats">
+            <div class="dash-stat">
+              <div class="dash-stat-label">Your Meals</div>
+              <div class="dash-stat-value accent mono">${mySummary.meals}</div>
+              <div class="dash-stat-sub">so far in ${esc(md.monthKey)}</div>
             </div>
+            <div class="dash-stat">
+              <div class="dash-stat-label">Current Cook</div>
+              <div class="dash-stat-value">
+                <span class="stint-dot" style="background:${cookColor}"></span>
+                <span class="dash-stat-cook-name">${esc(cookName)}</span>
+              </div>
+              <div class="dash-stat-sub">${isCookForDay ? 'you are cooking' : 'on duty this day'}</div>
+            </div>
+            <div class="dash-stat">
+              <div class="dash-stat-label">Household</div>
+              <div class="dash-stat-value mono">${md.summary.totalMeals}</div>
+              <div class="dash-stat-sub">total meals</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Your Meals</h2>
+              <p class="panel-subtitle">Tap a meal to toggle 0 or 1, or use + for guest meals.</p>
+            </div>
+            <span class="badge badge-neutral mono">Today: ${myMeal.l + myMeal.d}</span>
+          </div>
+          <div class="panel-body">
+            ${!canEditSelf ? `
+              <div class="lock-banner">
+                ${ICONS.lock}
+                <span>This past day is locked. Ask <strong>${esc(dayObj.cook || 'the Manager')}</strong> to adjust it.</span>
+              </div>
+            ` : ''}
+            <div class="my-meals-grid">
+              ${renderMyMealBox('L', 'Lunch', ICONS.sun, myMeal.l, canEditSelf, 'active-lunch')}
+              ${renderMyMealBox('D', 'Dinner', ICONS.moon, myMeal.d, canEditSelf, 'active-dinner')}
+            </div>
+          </div>
+        </section>
+
+        <section class="timeline-panel section-gap">
+          <div class="timeline-head">
+            <div class="timeline-date-label" style="font-size:14px;">Month Schedule (${esc(md.monthKey)})</div>
+            <span class="badge badge-cook">${ICONS.cook} Cook: ${esc(cookName)}</span>
           </div>
 
           <div class="stint-strip" role="listbox" aria-label="Days of month">
@@ -1775,30 +1920,8 @@
         <section class="panel section-gap">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Your Meals</h2>
-              <p class="panel-subtitle">Tap a meal to toggle 0 or 1, or use + for guest meals.</p>
-            </div>
-            <span class="badge badge-neutral mono">Total: ${myMeal.l + myMeal.d}</span>
-          </div>
-          <div class="panel-body">
-            ${!canEditSelf ? `
-              <div class="lock-banner">
-                ${ICONS.lock}
-                <span>This past day is locked. Ask <strong>${esc(dayObj.cook || 'the Manager')}</strong> to adjust it.</span>
-              </div>
-            ` : ''}
-            <div class="my-meals-grid">
-              ${renderMyMealBox('L', 'Lunch', ICONS.sun, myMeal.l, canEditSelf, 'active-lunch')}
-              ${renderMyMealBox('D', 'Dinner', ICONS.moon, myMeal.d, canEditSelf, 'active-dinner')}
-            </div>
-          </div>
-        </section>
-
-        <section class="panel section-gap">
-          <div class="panel-header">
-            <div>
               <h2 class="panel-title">Household Meals</h2>
-              <p class="panel-subtitle">${canEditOthers ? 'You have Cook/Manager access to update anyone for this day.' : 'Live headcount for ' + esc(formatHumanDate(dayObj.date)) + '.'}</p>
+              <p class="panel-subtitle">${canEditOthers ? 'You have Cook/Manager access to update anyone for this day.' : 'Read-only headcount — only ' + esc(cookName) + ' (Cook) or Manager can edit household meals.'}</p>
             </div>
           </div>
           ${canEditOthers ? `
@@ -1813,7 +1936,7 @@
           <div class="member-meal-list">
             ${md.members.map(mName => {
               const mm = dayObj.meals[mName] || { l: 0, d: 0 };
-              const editable = canEditOthers || (mName === myName && canEditSelf);
+              const editable = canEditOthers;
               return `
                 <div class="member-meal-row">
                   <div class="member-meal-name">
@@ -2213,6 +2336,18 @@
           state.selectedDay = Number(btn.dataset.day);
           render();
           scrollSelectedDayIntoView();
+        });
+      });
+
+      document.querySelectorAll('[data-day-delta]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const delta = Number(btn.dataset.dayDelta);
+          const next = Math.max(1, Math.min(state.monthData.daysInMonth, state.selectedDay + delta));
+          if (next !== state.selectedDay) {
+            state.selectedDay = next;
+            render();
+            scrollSelectedDayIntoView();
+          }
         });
       });
 
