@@ -148,14 +148,18 @@ function apiGetBootstrap() {
   var config = readConfig_(ss);
   var members = readMembers_(ss);
   var tz = config.Timezone || DEFAULT_TIMEZONE;
+  var months = listMonthSheets_(ss);
+  var activeMonth = config.ActiveMonth && months.indexOf(String(config.ActiveMonth)) >= 0
+    ? String(config.ActiveMonth)
+    : (months[0] || getCurrentMonthKey_(tz));
 
   return {
     ok: true,
     members: members.filter(function(m) { return m.active; }).map(function(m) {
       return { name: m.name, role: m.role };
     }),
-    months: listMonthSheets_(ss),
-    activeMonth: config.ActiveMonth || getCurrentMonthKey_(tz),
+    months: months,
+    activeMonth: activeMonth,
     today: getTodayStr_(tz),
     currency: config.Currency || DEFAULT_CURRENCY,
     timezone: tz,
@@ -197,9 +201,14 @@ function apiGetMonthData(monthKey, auth) {
   var user = verifyAuth_(ss, auth);
   var config = readConfig_(ss);
   var tz = config.Timezone || DEFAULT_TIMEZONE;
-  var key = sanitizeMonthKey_(monthKey || config.ActiveMonth || getCurrentMonthKey_(tz));
+  var months = listMonthSheets_(ss);
+  var key = monthKey ? sanitizeMonthKey_(monthKey) : (config.ActiveMonth || months[0] || getCurrentMonthKey_(tz));
 
   var sheet = ss.getSheetByName(key);
+  if (!sheet && months.length > 0) {
+    key = months[0];
+    sheet = ss.getSheetByName(key);
+  }
   if (!sheet) {
     throw new Error('Month sheet "' + key + '" does not exist.');
   }

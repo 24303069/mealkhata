@@ -1298,7 +1298,7 @@
       try {
         state.connectError = '';
         state.bootstrap = await callServer('apiGetBootstrap');
-        state.monthKey = state.bootstrap.activeMonth;
+        state.monthKey = pickValidMonth(state.bootstrap);
 
         // Try restoring saved session
         try {
@@ -1362,10 +1362,19 @@
       render();
     }
 
+    function pickValidMonth(bootstrap) {
+      const list = (bootstrap && Array.isArray(bootstrap.months)) ? bootstrap.months : [];
+      if (bootstrap && bootstrap.activeMonth && list.includes(bootstrap.activeMonth)) {
+        return bootstrap.activeMonth;
+      }
+      return list[0] || (bootstrap && bootstrap.activeMonth) || '';
+    }
+
     async function loadMonth(monthKey) {
       state.busy = true;
       try {
-        const data = await callServer('apiGetMonthData', monthKey, state.auth);
+        const target = monthKey || pickValidMonth(state.bootstrap);
+        const data = await callServer('apiGetMonthData', target, state.auth);
         state.monthData = data;
         state.monthKey = data.monthKey;
 
@@ -1380,8 +1389,10 @@
           const adm = await callServer('apiGetMembersAdmin', state.auth);
           state.adminMembers = adm.members || [];
         }
+        return true;
       } catch (err) {
         showToast(err.message, true);
+        return false;
       } finally {
         state.busy = false;
         render();
@@ -1410,10 +1421,14 @@
           showToast(res.error || 'Login failed.', true);
           return;
         }
+        if (res.bootstrap) state.bootstrap = res.bootstrap;
         state.auth = { name: res.user.name, pin, role: res.user.role };
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ name: res.user.name, pin }));
-        await loadMonth(state.monthKey || res.bootstrap.activeMonth);
-        showToast('Signed in as ' + res.user.name);
+        const targetMonth = pickValidMonth(state.bootstrap);
+        const loaded = await loadMonth(targetMonth);
+        if (loaded) {
+          showToast('Signed in as ' + res.user.name);
+        }
       } catch (err) {
         showToast(err.message, true);
       }
