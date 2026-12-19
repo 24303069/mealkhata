@@ -1620,6 +1620,12 @@
         actionLog.unshift({ timestamp: ts, monthKey: mKey, actor: u.name, role: u.role, category, summary, details });
       }
 
+      const lockedMonths = {};
+      const paidTransfersByMonth = {};
+      function assertOpen(key) {
+        if (lockedMonths[key]) throw new Error('Month ' + key + ' is closed and locked. Reopen it from Summary to make changes.');
+      }
+
       return {
         apiGetBootstrap: () => ({
           ok: true,
@@ -1633,9 +1639,13 @@
           if (u.pin !== String(pin)) return { ok: false, error: 'Incorrect PIN. (Demo PINs: Rahim 1111, Karim 2222...)' };
           return { ok: true, user: { name: u.name, role: u.role }, bootstrap: MockBackend.apiGetBootstrap() };
         },
-        apiGetMonthData: (key, auth) => calc(key || activeMonth, verify(auth)),
+        apiGetMonthData: (key, auth) => {
+          const k = key || activeMonth;
+          return Object.assign(calc(k, verify(auth)), { isLocked: !!lockedMonths[k], paidTransfers: Object.assign({}, paidTransfersByMonth[k] || {}) });
+        },
         apiSetMeal: (key, day, target, type, count, auth) => {
           const u = verify(auth);
+          assertOpen(key);
           const d = months[key].days[day - 1];
           if (u.role !== 'Manager' && d.cook !== u.name) {
             if (target !== u.name) throw new Error('Only the Cook on duty or Manager can edit another member.');
@@ -1650,20 +1660,22 @@
             const who = target === u.name ? 'own' : (target + "'s");
             logAction(key, u, 'Meals', `${u.name} set ${who} ${lbl} on ${d.date}: ${prev} → ${next}`, `Day ${day} · ${target} · ${lbl} (${prev} → ${next})`);
           }
-          return calc(key, u);
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
         },
         apiMarkAllMeal: (key, day, type, count, auth) => {
           const u = verify(auth);
+          assertOpen(key);
           const d = months[key].days[day - 1];
           if (u.role !== 'Manager' && d.cook !== u.name) throw new Error('Only the Cook on duty or Manager can mark everyone.');
           const next = Number(count) || 0;
           months[key].members.forEach(n => { d.meals[n][type.toLowerCase()] = next; });
           const lbl = type.toUpperCase() === 'L' ? 'Lunch' : 'Dinner';
           logAction(key, u, 'Meals', `${u.name} set everyone's ${lbl} = ${next} on ${d.date}`, `Day ${day} · All ${months[key].members.length} members · ${lbl} = ${next}`);
-          return calc(key, u);
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
         },
         apiAddExpense: (key, exp, auth) => {
           const u = verify(auth);
+          assertOpen(key);
           const amt = Number(exp.amount);
           if (!amt || amt <= 0) throw new Error('Enter a valid amount.');
           const member = exp.member || u.name;
@@ -1674,20 +1686,22 @@
             date, member, amount: amt, note, addedBy: u.name
           });
           logAction(key, u, 'Expenses', `${u.name} added ৳${amt} expense for ${member}`, date + (note ? ' · ' + note : ''));
-          return calc(key, u);
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
         },
         apiDeleteExpense: (key, id, auth) => {
           const u = verify(auth);
+          assertOpen(key);
           const idx = months[key].expenses.findIndex(e => e.id === id);
           if (idx >= 0) {
             const del = months[key].expenses.splice(idx, 1)[0];
             logAction(key, u, 'Expenses', `${u.name} deleted ৳${del.amount} expense for ${del.member}`, del.date + (del.note ? ' · ' + del.note : ''));
           }
-          return calc(key, u);
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
         },
         apiUpdateStints: (key, payload, auth) => {
           const u = verify(auth);
           if (u.role !== 'Manager') throw new Error('Manager only.');
+          assertOpen(key);
           const md = months[key];
           if (payload.mode === 'auto') {
             const sd = Number(payload.stintDays) || 5;
@@ -1699,7 +1713,7 @@
             }
             logAction(key, u, 'Admin', `${u.name} assigned Cook Days ${payload.startDay}–${payload.endDay} to ${payload.cook}`, key);
           }
-          return calc(key, u);
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
         },
         apiCreateMonth: (key, auth) => {
           const u = verify(auth);
@@ -1731,6 +1745,37 @@
           verify(auth);
           const list = monthKey === 'ALL' ? actionLog : actionLog.filter(e => e.monthKey === monthKey);
           return { ok: true, entries: list.slice(0, 250) };
+        },
+        apiToggleMonthLock: (key, locked, auth) => {
+          const u = verify(auth);
+          if (u.role !== 'Manager') throw new Error('Only a Manager can close or reopen a month.');
+          lockedMonths[key] = locked === true;
+          logAction(key, u, 'Admin', `${u.name} ${locked ? 'closed and locked' : 'reopened'} month ${key}`, locked ? 'Edits locked' : 'Edits unlocked');
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
+        },
+        apiToggleTransferPaid: (key, transfer, paid, auth) => {
+          const u = verify(auth);
+          if (u.role !== 'Manager' && u.name !== transfer.from && u.name !== transfer.to) {
+            throw new Error(`Only ${transfer.from}, ${transfer.to}, or a Manager can update this settlement.`);
+          }
+          if (!paidTransfersByMonth[key]) paidTransfersByMonth[key] = {};
+          const tKey = `${transfer.from}->${transfer.to}`;
+          if (paid) {
+            paidTransfersByMonth[key][tKey] = { paidBy: u.name, paidAt: today };
+            logAction(key, u, 'Expenses', `${u.name} marked ${transfer.from} → ${transfer.to} (৳${transfer.amount}) as Paid`, `${key} settlement confirmed`);
+          } else {
+            delete paidTransfersByMonth[key][tKey];
+            logAction(key, u, 'Expenses', `${u.name} marked ${transfer.from} → ${transfer.to} (৳${transfer.amount}) as Unpaid`, `${key} settlement reopened`);
+          }
+          return Object.assign(calc(key, u), { isLocked: !!lockedMonths[key], paidTransfers: Object.assign({}, paidTransfersByMonth[key] || {}) });
+        },
+        apiChangeMyPin: (newPin, auth) => {
+          const u = verify(auth);
+          if (!/^\d{4}$/.test(String(newPin || ''))) throw new Error('New PIN must be exactly 4 digits.');
+          const rec = members.find(m => m.name === u.name);
+          if (rec) rec.pin = String(newPin);
+          logAction(activeMonth, u, 'Admin', `${u.name} changed their 4-digit PIN`, 'Self-service PIN update');
+          return { ok: true };
         }
       };
     })();
@@ -2142,11 +2187,59 @@
       }
     }
 
+    async function handleToggleMonthLock(locked) {
+      try {
+        state.monthData = await callServer('apiToggleMonthLock', state.monthKey, locked, state.auth);
+        showToast(locked ? `Month ${state.monthKey} closed and locked` : `Month ${state.monthKey} reopened`);
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleToggleTransferPaid(from, to, amount, paid) {
+      try {
+        state.monthData = await callServer('apiToggleTransferPaid', state.monthKey, { from, to, amount }, paid, state.auth);
+        showToast(paid ? `Marked ${from} → ${to} as Paid` : `Marked ${from} → ${to} as Unpaid`);
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function handleChangeMyPin(e) {
+      e.preventDefault();
+      const currentPin = document.getElementById('my-current-pin').value.trim();
+      const newPin = document.getElementById('my-new-pin').value.trim();
+      if (currentPin !== state.auth.pin) {
+        showToast('Current PIN does not match.', true);
+        return;
+      }
+      if (!/^\d{4}$/.test(newPin)) {
+        showToast('New PIN must be exactly 4 digits.', true);
+        return;
+      }
+      try {
+        await callServer('apiChangeMyPin', newPin, state.auth);
+        state.auth = { ...state.auth, pin: newPin };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ name: state.auth.name, pin: newPin }));
+        if (state.auth.role === 'Manager') {
+          const adm = await callServer('apiGetMembersAdmin', state.auth);
+          state.adminMembers = adm.members || [];
+        }
+        showToast('Your 4-digit PIN has been updated!');
+        render();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
     function copySettlementText() {
       const md = state.monthData;
       const c = md.currency;
+      const paidMap = md.paidTransfers || {};
       const lines = [
-        `MealKhata Summary (${md.monthKey})`,
+        `MealKhata Summary (${md.monthKey})${md.isLocked ? ' [CLOSED]' : ''}`,
         `Total Spent: ${fmtMoney(md.summary.totalSpent, c)} | Total Meals: ${md.summary.totalMeals}`,
         `Meal Rate: ${fmtMoney(md.summary.mealRate, c)}/meal`,
         '',
@@ -2158,7 +2251,10 @@
       });
       if (md.transfers.length > 0) {
         lines.push('', 'Who Pays Whom:');
-        md.transfers.forEach(t => lines.push(`- ${t.from} -> ${t.to}: ${fmtMoney(t.amount, c)}`));
+        md.transfers.forEach(t => {
+          const isPaid = !!paidMap[`${t.from}->${t.to}`];
+          lines.push(`- ${t.from} -> ${t.to}: ${fmtMoney(t.amount, c)}${isPaid ? ' [PAID]' : ''}`);
+        });
       }
       navigator.clipboard?.writeText(lines.join('\n'))
         .then(() => showToast('Summary copied to clipboard'))
@@ -2643,9 +2739,10 @@
       const myName = state.auth.name;
       const isManager = state.auth.role === 'Manager';
       const isCookForDay = dayObj.cook === myName;
-      const canEditOthers = isManager || isCookForDay;
+      const isLocked = !!md.isLocked;
+      const canEditOthers = !isLocked && (isManager || isCookForDay);
       const isPast = dayObj.date < md.today;
-      const canEditSelf = canEditOthers || !isPast;
+      const canEditSelf = !isLocked && (canEditOthers || !isPast);
 
       const myMeal = dayObj.meals[myName] || { l: 0, d: 0 };
       const dayLD = computeDayLunchDinner(dayObj, md.members);
@@ -2747,7 +2844,7 @@
             ${!canEditSelf ? `
               <div class="lock-banner">
                 ${ICONS.lock}
-                <span>This past day is locked. Ask <strong>${esc(dayObj.cook || 'the Manager')}</strong> to adjust it.</span>
+                <span>${isLocked ? 'Month <strong>' + esc(md.monthKey) + '</strong> is closed and locked. Reopen it from Summary to edit.' : 'This past day is locked. Ask <strong>' + esc(dayObj.cook || 'the Manager') + '</strong> to adjust it.'}</span>
               </div>
             ` : ''}
             <div class="my-meals-grid">
@@ -2878,6 +2975,12 @@
             <span class="badge badge-emerald mono">Month Total: ${fmtMoney(md.summary.totalSpent, c)}</span>
           </div>
           <div class="panel-body">
+            ${md.isLocked ? `
+              <div class="lock-banner" style="margin:0;">
+                ${ICONS.lock}
+                <span>Month <strong>${esc(md.monthKey)}</strong> is closed and locked. Reopen it from Summary to add or remove expenses.</span>
+              </div>
+            ` : `
             <form id="expense-form" class="form-grid">
               <div class="field">
                 <label for="exp-member">Paid By</label>
@@ -2901,6 +3004,7 @@
                 <button type="submit" class="btn btn-primary" style="width:100%;">Save Expense</button>
               </div>
             </form>
+            `}
           </div>
         </section>
 
@@ -2919,7 +3023,7 @@
           ${md.expenses.length === 0 ? '<div class="empty-state">No grocery expenses logged for ' + esc(md.monthKey) + ' yet.</div>' : `
             <div>
               ${md.expenses.map(e => {
-                const canDel = state.auth.role === 'Manager' || e.member === state.auth.name || e.addedBy === state.auth.name;
+                const canDel = !md.isLocked && (state.auth.role === 'Manager' || e.member === state.auth.name || e.addedBy === state.auth.name);
                 return `
                   <div class="expense-row">
                     <div>
@@ -2942,14 +3046,23 @@
     function renderSummaryTab(md) {
       const c = md.currency;
       const s = md.summary;
+      const isManager = state.auth.role === 'Manager';
+      const paidMap = md.paidTransfers || {};
+      const paidCount = md.transfers.filter(t => !!paidMap[`${t.from}->${t.to}`]).length;
       return `
         <section class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Monthly Meal Rate — ${esc(md.monthKey)}</h2>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 class="panel-title">Monthly Meal Rate — ${esc(md.monthKey)}</h2>
+                ${md.isLocked ? `<span class="badge badge-crimson">${ICONS.lock} Closed</span>` : '<span class="badge badge-emerald">Open</span>'}
+              </div>
               <p class="panel-subtitle">Meal Rate = Total Spent ÷ Total Meals</p>
             </div>
-            <button id="copy-summary-btn" class="btn btn-sm">${ICONS.copy}<span>Copy Summary</span></button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${isManager ? `<button id="toggle-lock-btn" class="btn btn-sm ${md.isLocked ? '' : 'btn-saffron'}" data-lock-next="${md.isLocked ? '0' : '1'}">${ICONS.lock}<span>${md.isLocked ? 'Reopen Month' : 'Close & Lock Month'}</span></button>` : ''}
+              <button id="copy-summary-btn" class="btn btn-sm">${ICONS.copy}<span>Copy Summary</span></button>
+            </div>
           </div>
           <div class="ledger-strip">
             <div class="ledger-cell">
@@ -3004,19 +3117,36 @@
               <h2 class="panel-title">Who Pays Whom</h2>
               <p class="panel-subtitle">Minimum transfers needed to settle ${esc(md.monthKey)} completely.</p>
             </div>
+            ${md.transfers.length > 0 ? `<span class="badge ${paidCount === md.transfers.length ? 'badge-emerald' : 'badge-neutral'} mono">${paidCount}/${md.transfers.length} paid</span>` : ''}
           </div>
           ${md.transfers.length === 0 ? '<div class="empty-state">Everyone is settled — no transfers needed.</div>' : `
             <div class="transfer-list">
-              ${md.transfers.map(t => `
-                <div class="transfer-row">
-                  <div class="transfer-route">
-                    <span>${esc(t.from)}</span>
-                    <span class="transfer-arrow">${ICONS.arrow}</span>
-                    <span>${esc(t.to)}</span>
+              ${md.transfers.map(t => {
+                const tKey = `${t.from}->${t.to}`;
+                const paidInfo = paidMap[tKey];
+                const isPaid = !!paidInfo;
+                const canToggle = isManager || state.auth.name === t.from || state.auth.name === t.to;
+                return `
+                  <div class="transfer-row" style="${isPaid ? 'background:#F4FBF7;' : ''}">
+                    <div>
+                      <div class="transfer-route" style="${isPaid ? 'text-decoration:line-through;color:var(--ink-secondary);' : ''}">
+                        <span>${esc(t.from)}</span>
+                        <span class="transfer-arrow">${ICONS.arrow}</span>
+                        <span>${esc(t.to)}</span>
+                      </div>
+                      ${isPaid ? `<div style="font-size:11.5px;color:var(--emerald);margin-top:2px;">Paid · confirmed by ${esc(paidInfo.paidBy)}</div>` : ''}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <div class="transfer-amt" style="${isPaid ? 'color:var(--emerald);' : ''}">${fmtMoney(t.amount, c)}</div>
+                      ${canToggle ? `
+                        <button class="btn btn-sm ${isPaid ? '' : 'btn-primary'}" data-toggle-paid="${esc(t.from)}|${esc(t.to)}|${t.amount}|${isPaid ? '0' : '1'}">
+                          ${isPaid ? 'Undo' : 'Mark Paid'}
+                        </button>
+                      ` : (isPaid ? '<span class="badge badge-emerald">Paid</span>' : '<span class="badge badge-neutral">Pending</span>')}
+                    </div>
                   </div>
-                  <div class="transfer-amt">${fmtMoney(t.amount, c)}</div>
-                </div>
-              `).join('')}
+                `;
+              }).join('')}
             </div>
           `}
         </section>
@@ -3045,6 +3175,31 @@
 
       return `
         <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Account & Sharing</h2>
+              <p class="panel-subtitle">Signed in as <strong>${esc(state.auth.name)}</strong> (${esc(state.auth.role)}).</p>
+            </div>
+            ${state.apiUrl ? `<button id="copy-invite-inapp-btn" class="btn btn-sm btn-primary">${ICONS.copy}<span>Copy Housemate Link</span></button>` : ''}
+          </div>
+          <div class="panel-body">
+            <form id="change-pin-form" class="form-grid">
+              <div class="field">
+                <label for="my-current-pin">Current 4-Digit PIN</label>
+                <input id="my-current-pin" class="input mono" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required />
+              </div>
+              <div class="field">
+                <label for="my-new-pin">New 4-Digit PIN</label>
+                <input id="my-new-pin" class="input mono" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="••••" required />
+              </div>
+              <div>
+                <button type="submit" class="btn" style="width:100%;">Update My PIN</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel section-gap">
           <div class="panel-header">
             <div>
               <h2 class="panel-title">Cook & Grocery Stint Schedule</h2>
@@ -3087,6 +3242,12 @@
               </div>
             </div>
             <div class="panel-body">
+              ${md.isLocked ? `
+                <div class="lock-banner" style="margin:0;">
+                  ${ICONS.lock}
+                  <span>Month <strong>${esc(md.monthKey)}</strong> is closed and locked. Reopen it from Summary to edit stints.</span>
+                </div>
+              ` : `
               <form id="stint-form" class="form-grid">
                 <div class="field">
                   <label for="stint-start">From Day</label>
@@ -3113,6 +3274,7 @@
                 <span style="font-size:13px;color:var(--ink-secondary);">days</span>
                 <button id="auto-stint-btn" type="button" class="btn btn-sm">Auto-Assign Month</button>
               </div>
+              `}
             </div>
           </section>
 
@@ -3311,6 +3473,18 @@
       });
 
       document.getElementById('copy-summary-btn')?.addEventListener('click', copySettlementText);
+      document.getElementById('toggle-lock-btn')?.addEventListener('click', e => {
+        const nextLock = e.currentTarget.dataset.lockNext === '1';
+        handleToggleMonthLock(nextLock);
+      });
+      document.querySelectorAll('[data-toggle-paid]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [from, to, amt, paidFlag] = btn.dataset.togglePaid.split('|');
+          handleToggleTransferPaid(from, to, Number(amt), paidFlag === '1');
+        });
+      });
+      document.getElementById('copy-invite-inapp-btn')?.addEventListener('click', copyInviteLink);
+      document.getElementById('change-pin-form')?.addEventListener('submit', handleChangeMyPin);
       document.getElementById('stint-form')?.addEventListener('submit', handleUpdateStintRange);
       document.getElementById('auto-stint-btn')?.addEventListener('click', handleAutoStints);
       document.getElementById('member-form')?.addEventListener('submit', handleSaveMember);

@@ -8,6 +8,7 @@
 
 var SETTINGS_SHEET_NAME = 'Settings';
 var ACTION_LOG_SHEET_NAME = 'ActionLog';
+var SETTLEMENTS_SHEET_NAME = 'Settlements';
 var SUMMARY_TITLE_ROW = 35;
 var SUMMARY_KPI_ROW = 36;
 var SUMMARY_HEADER_ROW = 37;
@@ -73,7 +74,10 @@ function dispatchApiAction_(action, args) {
     apiCreateMonth: apiCreateMonth,
     apiSaveMember: apiSaveMember,
     apiGetMembersAdmin: apiGetMembersAdmin,
-    apiGetActionLog: apiGetActionLog
+    apiGetActionLog: apiGetActionLog,
+    apiToggleMonthLock: apiToggleMonthLock,
+    apiToggleTransferPaid: apiToggleTransferPaid,
+    apiChangeMyPin: apiChangeMyPin
   };
   var fn = handlers[action];
   if (!fn) {
@@ -233,6 +237,7 @@ function apiSetMeal(monthKey, day, targetMember, mealType, count, auth) {
     var key = sanitizeMonthKey_(monthKey);
     var sheet = ss.getSheetByName(key);
     if (!sheet) throw new Error('Month sheet not found: ' + key);
+    assertMonthOpen_(sheet, key);
 
     var dayNum = Number(day);
     var daysInMonth = getDaysInMonth_(key);
@@ -297,6 +302,7 @@ function apiMarkAllMeal(monthKey, day, mealType, count, auth) {
     var key = sanitizeMonthKey_(monthKey);
     var sheet = ss.getSheetByName(key);
     if (!sheet) throw new Error('Month sheet not found: ' + key);
+    assertMonthOpen_(sheet, key);
 
     var dayNum = Number(day);
     var daysInMonth = getDaysInMonth_(key);
@@ -353,6 +359,7 @@ function apiAddExpense(monthKey, expense, auth) {
     var key = sanitizeMonthKey_(monthKey);
     var sheet = ss.getSheetByName(key);
     if (!sheet) throw new Error('Month sheet not found: ' + key);
+    assertMonthOpen_(sheet, key);
 
     var amount = Number(expense.amount);
     if (isNaN(amount) || amount <= 0) {
@@ -403,6 +410,7 @@ function apiDeleteExpense(monthKey, expenseId, auth) {
     var key = sanitizeMonthKey_(monthKey);
     var sheet = ss.getSheetByName(key);
     if (!sheet) throw new Error('Month sheet not found: ' + key);
+    assertMonthOpen_(sheet, key);
 
     var lastRow = Math.max(sheet.getLastRow(), EXPENSE_START_ROW);
     var numRows = lastRow - EXPENSE_START_ROW + 1;
@@ -466,6 +474,7 @@ function apiUpdateStints(monthKey, payload, auth) {
     var key = sanitizeMonthKey_(monthKey);
     var sheet = ss.getSheetByName(key);
     if (!sheet) throw new Error('Month sheet not found: ' + key);
+    assertMonthOpen_(sheet, key);
 
     var daysInMonth = getDaysInMonth_(key);
 
@@ -696,6 +705,195 @@ function appendActionLog_(ss, tz, monthKey, user, category, summary, details) {
   } catch (_) {
     // Never block primary user mutation if log append fails
   }
+}
+
+/**
+ * Manager-only: Locks or reopens a month tab (stored in cell G35 as 'LOCKED' or 'OPEN').
+ */
+function apiToggleMonthLock(monthKey, locked, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    if (user.role !== 'Manager') {
+      throw new Error('Only a Manager can close or reopen a month.');
+    }
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var isLocked = locked === true;
+    sheet.getRange(SUMMARY_TITLE_ROW, 7).setValue(isLocked ? 'LOCKED' : 'OPEN');
+    appendActionLog_(
+      ss, tz, key, user, 'Admin',
+      user.name + (isLocked ? ' closed and locked month ' : ' reopened month ') + key,
+      isLocked ? 'Meal, expense, and stint edits locked' : 'Edits unlocked'
+    );
+    SpreadsheetApp.flush();
+
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Marks a settlement transfer as Paid or Unpaid (allowed for Manager, Payer, or Receiver).
+ */
+function apiToggleTransferPaid(monthKey, transfer, paid, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var key = sanitizeMonthKey_(monthKey);
+    var sheet = ss.getSheetByName(key);
+    if (!sheet) throw new Error('Month sheet not found: ' + key);
+
+    var fromName = String((transfer && transfer.from) || '').trim();
+    var toName = String((transfer && transfer.to) || '').trim();
+    var amount = Math.round((Number(transfer && transfer.amount) || 0) * 100) / 100;
+    if (!fromName || !toName) throw new Error('Invalid transfer details.');
+
+    if (user.role !== 'Manager' && user.name !== fromName && user.name !== toName) {
+      throw new Error('Only ' + fromName + ', ' + toName + ', or a Manager can update this settlement.');
+    }
+
+    var transferKey = fromName + '->' + toName;
+    var sSheet = ensureSettlementsSheet_(ss);
+    var lastRow = sSheet.getLastRow();
+    var existingRow = -1;
+    if (lastRow >= 2) {
+      var vals = sSheet.getRange(2, 1, lastRow - 1, 2).getValues();
+      for (var i = 0; i < vals.length; i++) {
+        if (String(vals[i][0]).trim() === key && String(vals[i][1]).trim() === transferKey) {
+          existingRow = i + 2;
+          break;
+        }
+      }
+    }
+
+    var curr = config.Currency || DEFAULT_CURRENCY;
+    if (paid === true) {
+      var ts = Utilities.formatDate(new Date(), tz || DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm');
+      var rowData = [[key, transferKey, fromName, toName, amount, user.name, ts]];
+      if (existingRow >= 2) {
+        sSheet.getRange(existingRow, 1, 1, 7).setValues(rowData);
+      } else {
+        var nextRow = sSheet.getLastRow() + 1;
+        sSheet.getRange(nextRow, 1, 1, 7).setValues(rowData);
+        sSheet.getRange(nextRow, 1).setNumberFormat('@');
+        sSheet.getRange(nextRow, 7).setNumberFormat('@');
+      }
+      appendActionLog_(
+        ss, tz, key, user, 'Expenses',
+        user.name + ' marked ' + fromName + ' → ' + toName + ' (' + curr + amount + ') as Paid',
+        key + ' settlement confirmed'
+      );
+    } else {
+      if (existingRow >= 2) {
+        sSheet.deleteRow(existingRow);
+      }
+      appendActionLog_(
+        ss, tz, key, user, 'Expenses',
+        user.name + ' marked ' + fromName + ' → ' + toName + ' (' + curr + amount + ') as Unpaid',
+        key + ' settlement reopened'
+      );
+    }
+
+    SpreadsheetApp.flush();
+    return buildMonthPayload_(ss, sheet, key, user, config, tz);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Allows any signed-in housemate to update their own 4-digit PIN.
+ */
+function apiChangeMyPin(newPin, auth) {
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(15000);
+  try {
+    ensureInitialized_();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var user = verifyAuth_(ss, auth);
+    var cleanNewPin = String(newPin || '').trim();
+    if (!/^\d{4}$/.test(cleanNewPin)) {
+      throw new Error('New PIN must be exactly 4 digits.');
+    }
+
+    var settingsSheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
+    var members = readMembers_(ss);
+    var foundIdx = -1;
+    for (var i = 0; i < members.length; i++) {
+      if (members[i].name === user.name) {
+        foundIdx = i;
+        break;
+      }
+    }
+    if (foundIdx < 0) throw new Error('Member not found.');
+
+    settingsSheet.getRange(foundIdx + 2, 2).setNumberFormat('@').setValue(cleanNewPin);
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
+    var activeMonth = config.ActiveMonth || getCurrentMonthKey_(tz);
+    appendActionLog_(ss, tz, activeMonth, user, 'Admin', user.name + ' changed their 4-digit PIN', 'Self-service PIN update');
+    SpreadsheetApp.flush();
+
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function isMonthLocked_(sheet) {
+  var val = String(sheet.getRange(SUMMARY_TITLE_ROW, 7).getValue() || '').trim().toUpperCase();
+  return val === 'LOCKED';
+}
+
+function assertMonthOpen_(sheet, monthKey) {
+  if (isMonthLocked_(sheet)) {
+    throw new Error('Month ' + monthKey + ' is closed and locked. A Manager must reopen it from Summary to make changes.');
+  }
+}
+
+function ensureSettlementsSheet_(ss) {
+  var sheet = ss.getSheetByName(SETTLEMENTS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SETTLEMENTS_SHEET_NAME);
+    sheet.getRange('A1:G1').setValues([['Month', 'TransferKey', 'From', 'To', 'Amount', 'PaidBy', 'PaidAt']]);
+    sheet.getRange('A1:G1').setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.autoResizeColumns(1, 7);
+  }
+  return sheet;
+}
+
+function readPaidTransfers_(ss, monthKey) {
+  var map = {};
+  var sheet = ss.getSheetByName(SETTLEMENTS_SHEET_NAME);
+  if (!sheet) return map;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return map;
+  var vals = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    if (String(vals[i][0]).trim() !== String(monthKey)) continue;
+    var tKey = String(vals[i][1] || '').trim();
+    if (!tKey) continue;
+    map[tKey] = {
+      paidBy: String(vals[i][5] || '').trim(),
+      paidAt: String(vals[i][6] || '').trim()
+    };
+  }
+  return map;
 }
 
 /* ============================================================================
@@ -1121,6 +1319,8 @@ function buildMonthPayload_(ss, sheet, monthKey, user, config, tz) {
     currency: config.Currency || DEFAULT_CURRENCY,
     stintDays: Number(config.StintDays) || DEFAULT_STINT_DAYS,
     months: listMonthSheets_(ss),
+    isLocked: isMonthLocked_(sheet),
+    paidTransfers: readPaidTransfers_(ss, monthKey),
     user: user,
     members: memberNames,
     days: days,
