@@ -490,21 +490,121 @@
     .day-nav-btn:hover:not(:disabled) { background: var(--surface-subtle); border-color: var(--shell); }
     .day-nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-    .dash-stats {
+    .today-jump-btn {
+      appearance: none;
+      padding: 4px 10px;
+      border-radius: 99px;
+      border: 1px solid var(--shell);
+      background: #EDF5F2;
+      color: var(--shell);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    .today-jump-btn:hover { background: var(--shell); color: #FFFFFF; }
+
+    .headcount-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 12px;
+      border-radius: 99px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .headcount-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .headcount-sep {
+      width: 1px;
+      height: 12px;
+      background: var(--border-strong);
+    }
+
+    .dash-body {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
       background: var(--surface-subtle);
     }
 
-    .dash-stat {
-      padding: 14px 14px 13px;
-      border-right: 1px solid var(--border);
+    .dash-zone {
+      padding: 16px 18px;
       min-width: 0;
     }
-    .dash-stat:last-child { border-right: none; }
+    .dash-zone + .dash-zone {
+      border-left: 1px solid var(--border);
+    }
+
+    .donut-zone {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .donut-wrap {
+      position: relative;
+      width: 104px;
+      height: 104px;
+      flex-shrink: 0;
+    }
+
+    .donut-svg {
+      width: 104px;
+      height: 104px;
+      display: block;
+      overflow: visible;
+    }
+
+    .donut-slice {
+      cursor: pointer;
+      transition: opacity 180ms var(--ease-out), stroke-width 180ms var(--ease-out);
+    }
+    .donut-slice:hover { opacity: 1 !important; }
+
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+    }
+    .donut-center-num {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.05;
+      color: var(--ink);
+    }
+    .donut-center-lbl {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .donut-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .dash-zone-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
 
     .dash-stat-label {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--ink-secondary);
       white-space: nowrap;
@@ -512,39 +612,132 @@
       text-overflow: ellipsis;
     }
 
-    .dash-stat-value {
+    .slice-reset-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--shell);
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .donut-primary-row {
       margin-top: 4px;
-      font-size: 19px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .donut-big-num {
+      font-family: var(--font-mono);
+      font-size: 26px;
       font-weight: 800;
-      letter-spacing: -0.02em;
-      color: var(--ink);
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+      color: var(--shell);
+    }
+
+    .donut-pct-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+    }
+
+    .donut-ld-row {
+      margin-top: 6px;
       display: flex;
       align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-    .dash-stat-value.accent { color: var(--shell); }
-    .dash-stat-cook-name {
-      font-size: 16px;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      flex-wrap: wrap;
     }
 
-    .dash-stat-sub {
-      margin-top: 2px;
+    .donut-hint {
+      margin-top: 4px;
       font-size: 11px;
       color: var(--ink-muted);
+    }
+
+    .cook-zone {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .cook-name-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .dash-stat-cook-name {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--ink);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    @media (max-width: 480px) {
-      .dash-stat { padding: 11px 10px; }
-      .dash-stat-value { font-size: 17px; }
-      .dash-stat-cook-name { font-size: 14px; }
+    .stint-meta-text {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .stint-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--border);
+      overflow: hidden;
+      margin: 2px 0;
+    }
+
+    .stint-progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 220ms var(--ease-out);
+    }
+
+    .stint-next-text {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    @media (max-width: 620px) {
+      .dash-body {
+        grid-template-columns: 1fr;
+      }
+      .dash-zone {
+        padding: 14px 16px;
+      }
+      .dash-zone + .dash-zone {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .donut-wrap, .donut-svg {
+        width: 94px;
+        height: 94px;
+      }
+      .donut-big-num {
+        font-size: 23px;
+      }
     }
 
     .timeline-panel {
@@ -1337,6 +1530,7 @@
       adminMembers: [],
       activeTab: 'meals', // meals | expenses | summary | manage
       selectedDay: 1,
+      inspectedMember: null,
       busy: false,
       connectError: ''
     };
@@ -1527,6 +1721,7 @@
       localStorage.removeItem(STORAGE_KEY);
       state.auth = null;
       state.monthData = null;
+      state.inspectedMember = null;
       render();
     }
 
@@ -1810,6 +2005,127 @@
       }).join('');
     }
 
+    function computeDayLunchDinner(dayObj, members) {
+      let lunch = 0;
+      let dinner = 0;
+      (members || []).forEach(m => {
+        const mm = dayObj.meals[m] || { l: 0, d: 0 };
+        lunch += Number(mm.l || 0);
+        dinner += Number(mm.d || 0);
+      });
+      return { lunch, dinner };
+    }
+
+    function computeMemberMonthlyLD(days, members) {
+      const stats = {};
+      (members || []).forEach(m => { stats[m] = { l: 0, d: 0, total: 0 }; });
+      (days || []).forEach(day => {
+        (members || []).forEach(m => {
+          const mm = day.meals[m] || { l: 0, d: 0 };
+          const l = Number(mm.l || 0);
+          const d = Number(mm.d || 0);
+          stats[m].l += l;
+          stats[m].d += d;
+          stats[m].total += (l + d);
+        });
+      });
+      return stats;
+    }
+
+    function computeStintContext(days, selectedDay) {
+      const idx = Math.max(0, Math.min(days.length - 1, selectedDay - 1));
+      const current = days[idx];
+      const cook = (current && current.cook) || '';
+      if (!cook) {
+        return { cook: 'Unassigned', startDay: selectedDay, endDay: selectedDay, dayIndex: 1, length: 1, nextCook: null, rangeLabel: '' };
+      }
+      let startIdx = idx;
+      while (startIdx > 0 && days[startIdx - 1].cook === cook) startIdx--;
+      let endIdx = idx;
+      while (endIdx < days.length - 1 && days[endIdx + 1].cook === cook) endIdx++;
+
+      const startDay = days[startIdx].day;
+      const endDay = days[endIdx].day;
+      const nextCook = endIdx < days.length - 1 ? (days[endIdx + 1].cook || null) : null;
+
+      const [y, m] = days[startIdx].date.split('-').map(Number);
+      const monthShort = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+      const rangeLabel = startDay === endDay ? `${monthShort} ${startDay}` : `${monthShort} ${startDay}–${endDay}`;
+
+      return {
+        cook,
+        startDay,
+        endDay,
+        dayIndex: idx - startIdx + 1,
+        length: endIdx - startIdx + 1,
+        nextCook,
+        rangeLabel
+      };
+    }
+
+    function renderMealShareDonutSvg(memberStats, totalMeals, focusedName, members) {
+      const r = 42;
+      const cx = 60;
+      const cy = 60;
+      const circ = 2 * Math.PI * r;
+
+      if (!totalMeals || totalMeals <= 0) {
+        return `
+          <div class="donut-wrap" aria-label="0 total household meals this month">
+            <svg class="donut-svg" viewBox="0 0 120 120">
+              <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#E4DDD1" stroke-width="13" />
+            </svg>
+            <div class="donut-center">
+              <span class="donut-center-num">0</span>
+              <span class="donut-center-lbl">total</span>
+            </div>
+          </div>
+        `;
+      }
+
+      const activeMembers = members.filter(m => (memberStats[m]?.total || 0) > 0);
+      const gap = activeMembers.length > 1 ? 2.2 : 0;
+      let offset = 0;
+
+      const slices = activeMembers.map(m => {
+        const val = memberStats[m].total;
+        const rawLen = (val / totalMeals) * circ;
+        const segLen = Math.max(2, rawLen - gap);
+        const isFocused = m === focusedName;
+        const color = getCookColor(m, members);
+        const pct = Math.round((val / totalMeals) * 100);
+        const el = `
+          <circle
+            class="donut-slice"
+            data-slice-member="${esc(m)}"
+            cx="${cx}" cy="${cy}" r="${r}"
+            fill="none"
+            stroke="${color}"
+            stroke-width="${isFocused ? 16 : 12}"
+            stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}"
+            stroke-dashoffset="${(-offset).toFixed(2)}"
+            opacity="${isFocused ? '1' : '0.38'}"
+            transform="rotate(-90 ${cx} ${cy})"
+          ><title>${esc(m)}: ${val} meals (${pct}%)</title></circle>
+        `;
+        offset += rawLen;
+        return el;
+      }).join('');
+
+      return `
+        <div class="donut-wrap" aria-label="${totalMeals} total household meals this month">
+          <svg class="donut-svg" viewBox="0 0 120 120">
+            <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#EAE4D8" stroke-width="12" />
+            ${slices}
+          </svg>
+          <div class="donut-center">
+            <span class="donut-center-num">${totalMeals}</span>
+            <span class="donut-center-lbl">total</span>
+          </div>
+        </div>
+      `;
+    }
+
     function renderMealsTab(md) {
       const dayObj = md.days[state.selectedDay - 1] || md.days[0];
       const myName = state.auth.name;
@@ -1820,9 +2136,22 @@
       const canEditSelf = canEditOthers || !isPast;
 
       const myMeal = dayObj.meals[myName] || { l: 0, d: 0 };
-      const mySummary = (md.summary && md.summary.members || []).find(m => m.name === myName) || { meals: 0 };
-      const cookName = dayObj.cook || 'Unassigned';
+      const dayLD = computeDayLunchDinner(dayObj, md.members);
+      const memberStats = computeMemberMonthlyLD(md.days, md.members);
+      const stint = computeStintContext(md.days, state.selectedDay);
+      const cookName = stint.cook;
       const cookColor = dayObj.cook ? getCookColor(dayObj.cook, md.members) : 'var(--border-strong)';
+
+      const todayInMonth = md.today.startsWith(md.monthKey + '-');
+      const todayDayNum = todayInMonth ? Number(md.today.split('-')[2]) : null;
+      const showTodayBtn = todayInMonth && state.selectedDay !== todayDayNum;
+
+      const focusedName = (state.inspectedMember && memberStats[state.inspectedMember]) ? state.inspectedMember : myName;
+      const isInspectingOther = focusedName !== myName;
+      const focusedStat = memberStats[focusedName] || { l: 0, d: 0, total: 0 };
+      const totalMonthMeals = md.summary.totalMeals || 0;
+      const sharePct = totalMonthMeals > 0 ? Math.round((focusedStat.total / totalMonthMeals) * 100) : 0;
+      const stintPct = Math.round((stint.dayIndex / Math.max(1, stint.length)) * 100);
 
       // Unique cooks legend
       const cooksSeen = [...new Set(md.days.map(d => d.cook).filter(Boolean))];
@@ -1838,28 +2167,58 @@
               <button class="day-nav-btn" data-day-delta="1" ${state.selectedDay >= md.daysInMonth ? 'disabled' : ''} aria-label="Next day">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
               </button>
+              ${showTodayBtn ? `<button class="today-jump-btn" data-jump-today="${todayDayNum}">Today</button>` : ''}
             </div>
-            <span class="badge badge-neutral mono">${dayObj.total} meals today</span>
+            <div class="headcount-pill" aria-label="Selected day kitchen headcount">
+              <span class="headcount-item">
+                <span class="stint-dot" style="background:var(--emerald)"></span>
+                <span>Lunch</span>
+                <span class="mono" style="font-weight:700;">${dayLD.lunch}</span>
+              </span>
+              <span class="headcount-sep"></span>
+              <span class="headcount-item">
+                <span class="stint-dot" style="background:var(--saffron)"></span>
+                <span>Dinner</span>
+                <span class="mono" style="font-weight:700;">${dayLD.dinner}</span>
+              </span>
+            </div>
           </div>
 
-          <div class="dash-stats">
-            <div class="dash-stat">
-              <div class="dash-stat-label">Your Meals</div>
-              <div class="dash-stat-value accent mono">${mySummary.meals}</div>
-              <div class="dash-stat-sub">so far in ${esc(md.monthKey)}</div>
+          <div class="dash-body">
+            <div class="dash-zone donut-zone">
+              ${renderMealShareDonutSvg(memberStats, totalMonthMeals, focusedName, md.members)}
+              <div class="donut-meta">
+                <div class="dash-zone-head">
+                  <span class="dash-stat-label">${isInspectingOther ? esc(focusedName) + '\'s Meals' : 'Your Meals'}</span>
+                  ${isInspectingOther ? '<button class="slice-reset-btn" data-reset-slice="1">Yours</button>' : ''}
+                </div>
+                <div class="donut-primary-row">
+                  <span class="donut-big-num" style="${isInspectingOther ? 'color:' + getCookColor(focusedName, md.members) : ''}">${focusedStat.total}</span>
+                  <span class="donut-pct-pill">${sharePct}%</span>
+                </div>
+                <div class="donut-ld-row mono">
+                  <span>${focusedStat.l} L</span>
+                  <span style="color:var(--border-strong);">·</span>
+                  <span>${focusedStat.d} D</span>
+                </div>
+                <div class="donut-hint">${totalMonthMeals > 0 ? 'Tap any slice to inspect' : 'No meals logged yet'}</div>
+              </div>
             </div>
-            <div class="dash-stat">
-              <div class="dash-stat-label">Current Cook</div>
-              <div class="dash-stat-value">
-                <span class="stint-dot" style="background:${cookColor}"></span>
+
+            <div class="dash-zone cook-zone">
+              <div class="dash-zone-head">
+                <span class="dash-stat-label">Current Cook</span>
+                ${isCookForDay ? '<span class="badge badge-cook" style="font-size:10.5px;padding:2px 7px;">You</span>' : ''}
+              </div>
+              <div class="cook-name-row">
+                <span class="stint-dot" style="background:${cookColor};width:10px;height:10px;"></span>
                 <span class="dash-stat-cook-name">${esc(cookName)}</span>
               </div>
-              <div class="dash-stat-sub">${isCookForDay ? 'you are cooking' : 'on duty this day'}</div>
-            </div>
-            <div class="dash-stat">
-              <div class="dash-stat-label">Household</div>
-              <div class="dash-stat-value mono">${md.summary.totalMeals}</div>
-              <div class="dash-stat-sub">total meals</div>
+              <div class="stint-meta-text mono">Day ${stint.dayIndex} of ${stint.length}${stint.rangeLabel ? ' · ' + esc(stint.rangeLabel) : ''}</div>
+              <div class="stint-progress-track" aria-hidden="true">
+                <div class="stint-progress-fill" style="width:${stintPct}%;background:${cookColor};"></div>
+              </div>
+              <div class="stint-next-text">${stint.nextCook ? 'Next: <strong>' + esc(stint.nextCook) + '</strong>' : 'Final stint of ' + esc(md.monthKey)}</div>
             </div>
           </div>
         </section>
@@ -2348,6 +2707,29 @@
             render();
             scrollSelectedDayIntoView();
           }
+        });
+      });
+
+      document.querySelectorAll('[data-jump-today]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDay = Number(btn.dataset.jumpToday);
+          render();
+          scrollSelectedDayIntoView();
+        });
+      });
+
+      document.querySelectorAll('[data-slice-member]').forEach(el => {
+        el.addEventListener('click', () => {
+          const name = el.dataset.sliceMember;
+          state.inspectedMember = (state.inspectedMember === name || name === state.auth.name) ? null : name;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-reset-slice]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.inspectedMember = null;
+          render();
         });
       });
 
