@@ -228,7 +228,7 @@
       padding: 18px 16px 96px;
     }
 
-    /* Mobile bottom nav */
+    /* Mobile bottom nav (5 items: Meals, Calendar, Expenses, Summary, More) */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -237,7 +237,7 @@
       background: var(--surface);
       border-top: 1px solid var(--border);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       z-index: 40;
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
@@ -260,10 +260,256 @@
       color: var(--shell);
     }
 
+    .mobile-more-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+    }
+    .mobile-more-btn {
+      appearance: none;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    .mobile-more-btn.active {
+      background: var(--shell);
+      color: #FFFFFF;
+    }
+
     @media (min-width: 720px) {
       .desktop-nav { display: block; }
       .bottom-nav { display: none; }
+      .mobile-more-switcher { display: none; }
       .main { padding: 24px 16px 48px; }
+    }
+
+    /* ========================================================================
+       CALENDAR VIEW
+    ======================================================================== */
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+    }
+    .cal-dow {
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 1px;
+      background: var(--border);
+    }
+    .cal-cell-empty {
+      background: var(--surface-subtle);
+      min-height: 78px;
+    }
+    .cal-cell {
+      appearance: none;
+      border: none;
+      background: var(--surface);
+      padding: 7px 6px 6px;
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: stretch;
+      text-align: left;
+      cursor: pointer;
+      position: relative;
+      transition: background 140ms var(--ease-out);
+    }
+    .cal-cell:hover { background: var(--surface-subtle); }
+    .cal-cell.selected {
+      background: #EBF5F0;
+      box-shadow: inset 0 0 0 2px var(--shell);
+      z-index: 2;
+    }
+    .cal-cell-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+    }
+    .cal-day-num {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      width: 22px;
+      height: 22px;
+      border-radius: 99px;
+      display: inline-grid;
+      place-items: center;
+      color: var(--ink);
+    }
+    .cal-cell.is-today .cal-day-num {
+      background: var(--shell);
+      color: #FFFFFF;
+    }
+    .cal-exp-dot {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--saffron);
+      background: var(--saffron-bg);
+      border: 1px solid var(--saffron-border);
+      border-radius: 99px;
+      padding: 0 5px;
+      line-height: 16px;
+    }
+    .cal-cook-line {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      min-width: 0;
+    }
+    .cal-cook-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cal-meal-line {
+      margin-top: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .cal-meal-l { color: var(--emerald); }
+    .cal-meal-d { color: var(--saffron); }
+    .cal-meal-zero { color: var(--ink-muted); font-weight: 500; }
+
+    .cal-detail-members {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 8px;
+    }
+    .cal-member-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    @media (max-width: 560px) {
+      .cal-cell, .cal-cell-empty { min-height: 68px; padding: 5px 3px; }
+      .cal-day-num { font-size: 11.5px; width: 20px; height: 20px; }
+      .cal-cook-line { font-size: 9.5px; gap: 3px; }
+      .cal-meal-line { font-size: 10px; gap: 2px; }
+      .cal-exp-dot { padding: 0 3px; font-size: 9px; }
+    }
+
+    /* ========================================================================
+       ACTION LOG
+    ======================================================================== */
+    .log-toolbar {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      border-radius: 99px;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+    }
+    .filter-pill.active {
+      background: var(--shell);
+      border-color: var(--shell);
+      color: #FFFFFF;
+    }
+    .log-row {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .log-row:last-child { border-bottom: none; }
+    .log-main { min-width: 0; flex: 1; }
+    .log-summary {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .log-details {
+      margin-top: 3px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .log-ts {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .badge-admin {
+      background: #E8F0ED;
+      color: var(--shell);
+      border-color: #B9D4CA;
+    }
+    @media (max-width: 560px) {
+      .log-row { flex-direction: column; gap: 5px; padding: 12px 14px; }
     }
 
     /* ========================================================================
@@ -1239,7 +1485,11 @@
       meals: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>',
       expenses: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>',
       summary: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
-      manage: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>',
+      manage: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+      calendar: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/></svg>',
+      log: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>',
+      more: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+      refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>',
       sun: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
       moon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
       cook: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" y1="17" x2="18" y2="17"/></svg>',
@@ -1358,6 +1608,18 @@
         return { name: u.name, role: u.role };
       }
 
+      const actionLog = [
+        { timestamp: '2026-12-18 09:10:00', monthKey: activeMonth, actor: 'Tanvir', role: 'Member', category: 'Expenses', summary: 'Tanvir added ৳2400 expense for Tanvir', details: '2026-12-18 · Day 16–18 bazaar so far' },
+        { timestamp: '2026-12-17 20:45:00', monthKey: activeMonth, actor: 'Tanvir', role: 'Member', category: 'Meals', summary: "Tanvir set everyone's Dinner = 1 on 2026-12-17", details: 'Day 17 · All 6 members · Dinner = 1' },
+        { timestamp: '2026-12-15 19:20:00', monthKey: activeMonth, actor: 'Nafis', role: 'Member', category: 'Expenses', summary: 'Nafis added ৳5100 expense for Nafis', details: '2026-12-15 · Days 11–15 bazaar (beef, eggs, veggies)' }
+      ];
+      function logAction(mKey, u, category, summary, details) {
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const ts = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+        actionLog.unshift({ timestamp: ts, monthKey: mKey, actor: u.name, role: u.role, category, summary, details });
+      }
+
       return {
         apiGetBootstrap: () => ({
           ok: true,
@@ -1379,30 +1641,48 @@
             if (target !== u.name) throw new Error('Only the Cook on duty or Manager can edit another member.');
             if (d.date < today) throw new Error('Past days are locked. Ask ' + d.cook + ' (Cook) or Manager.');
           }
-          d.meals[target][type.toLowerCase()] = Math.max(0, Math.min(20, Number(count) || 0));
+          const k = type.toLowerCase();
+          const prev = d.meals[target][k] || 0;
+          const next = Math.max(0, Math.min(20, Number(count) || 0));
+          d.meals[target][k] = next;
+          if (prev !== next) {
+            const lbl = k === 'l' ? 'Lunch' : 'Dinner';
+            const who = target === u.name ? 'own' : (target + "'s");
+            logAction(key, u, 'Meals', `${u.name} set ${who} ${lbl} on ${d.date}: ${prev} → ${next}`, `Day ${day} · ${target} · ${lbl} (${prev} → ${next})`);
+          }
           return calc(key, u);
         },
         apiMarkAllMeal: (key, day, type, count, auth) => {
           const u = verify(auth);
           const d = months[key].days[day - 1];
           if (u.role !== 'Manager' && d.cook !== u.name) throw new Error('Only the Cook on duty or Manager can mark everyone.');
-          months[key].members.forEach(n => { d.meals[n][type.toLowerCase()] = Number(count) || 0; });
+          const next = Number(count) || 0;
+          months[key].members.forEach(n => { d.meals[n][type.toLowerCase()] = next; });
+          const lbl = type.toUpperCase() === 'L' ? 'Lunch' : 'Dinner';
+          logAction(key, u, 'Meals', `${u.name} set everyone's ${lbl} = ${next} on ${d.date}`, `Day ${day} · All ${months[key].members.length} members · ${lbl} = ${next}`);
           return calc(key, u);
         },
         apiAddExpense: (key, exp, auth) => {
           const u = verify(auth);
           const amt = Number(exp.amount);
           if (!amt || amt <= 0) throw new Error('Enter a valid amount.');
+          const member = exp.member || u.name;
+          const date = exp.date || today;
+          const note = exp.note || '';
           months[key].expenses.push({
             id: 'EXP-' + Date.now().toString(36).toUpperCase(),
-            date: exp.date || today, member: exp.member || u.name, amount: amt, note: exp.note || '', addedBy: u.name
+            date, member, amount: amt, note, addedBy: u.name
           });
+          logAction(key, u, 'Expenses', `${u.name} added ৳${amt} expense for ${member}`, date + (note ? ' · ' + note : ''));
           return calc(key, u);
         },
         apiDeleteExpense: (key, id, auth) => {
           const u = verify(auth);
           const idx = months[key].expenses.findIndex(e => e.id === id);
-          if (idx >= 0) months[key].expenses.splice(idx, 1);
+          if (idx >= 0) {
+            const del = months[key].expenses.splice(idx, 1)[0];
+            logAction(key, u, 'Expenses', `${u.name} deleted ৳${del.amount} expense for ${del.member}`, del.date + (del.note ? ' · ' + del.note : ''));
+          }
           return calc(key, u);
         },
         apiUpdateStints: (key, payload, auth) => {
@@ -1412,10 +1692,12 @@
           if (payload.mode === 'auto') {
             const sd = Number(payload.stintDays) || 5;
             md.days.forEach((d, i) => { d.cook = md.members[Math.floor(i / sd) % md.members.length]; });
+            logAction(key, u, 'Admin', `${u.name} auto-rotated ${sd}-day cook stints for ${key}`, `${md.members.length} members · ${md.days.length} days`);
           } else {
             for (let day = Number(payload.startDay); day <= Number(payload.endDay); day++) {
               if (md.days[day - 1]) md.days[day - 1].cook = payload.cook;
             }
+            logAction(key, u, 'Admin', `${u.name} assigned Cook Days ${payload.startDay}–${payload.endDay} to ${payload.cook}`, key);
           }
           return calc(key, u);
         },
@@ -1424,6 +1706,7 @@
           if (u.role !== 'Manager') throw new Error('Manager only.');
           if (months[key]) throw new Error('Month already exists.');
           initMonth(key);
+          logAction(key, u, 'Admin', `${u.name} created month tab ${key}`, 'Set as active month');
           return { ok: true, monthKey: key, months: Object.keys(months).sort().reverse() };
         },
         apiGetMembersAdmin: (auth) => { verify(auth); return { ok: true, members: [...members] }; },
@@ -1431,15 +1714,23 @@
           const u = verify(auth);
           if (u.role !== 'Manager') throw new Error('Manager only.');
           const ex = members.find(m => m.name.toLowerCase() === payload.name.toLowerCase());
-          if (ex) { ex.pin = payload.pin; ex.role = payload.role; ex.active = payload.active; }
-          else {
+          if (ex) {
+            ex.pin = payload.pin; ex.role = payload.role; ex.active = payload.active;
+            logAction(payload.monthKey || activeMonth, u, 'Admin', `${u.name} updated member ${payload.name}`, `${payload.role} · ${payload.active ? 'Active' : 'Inactive'}`);
+          } else {
             members.push({ name: payload.name, pin: payload.pin, role: payload.role, active: payload.active });
             if (payload.monthKey && months[payload.monthKey]) {
               months[payload.monthKey].members.push(payload.name);
               months[payload.monthKey].days.forEach(d => { d.meals[payload.name] = { l: 0, d: 0 }; });
             }
+            logAction(payload.monthKey || activeMonth, u, 'Admin', `${u.name} added member ${payload.name}`, `${payload.role} · ${payload.active ? 'Active' : 'Inactive'}`);
           }
           return { ok: true, members: [...members] };
+        },
+        apiGetActionLog: (monthKey, auth) => {
+          verify(auth);
+          const list = monthKey === 'ALL' ? actionLog : actionLog.filter(e => e.monthKey === monthKey);
+          return { ok: true, entries: list.slice(0, 250) };
         }
       };
     })();
@@ -1528,9 +1819,14 @@
       monthKey: '',
       monthData: null,
       adminMembers: [],
-      activeTab: 'meals', // meals | expenses | summary | manage
+      activeTab: 'meals', // meals | calendar | expenses | summary | manage | log
+      lastMoreTab: 'manage',
       selectedDay: 1,
       inspectedMember: null,
+      actionLog: [],
+      logLoading: false,
+      logCategory: 'All',
+      logScope: 'month',
       busy: false,
       connectError: ''
     };
@@ -1672,6 +1968,9 @@
           const adm = await callServer('apiGetMembersAdmin', state.auth);
           state.adminMembers = adm.members || [];
         }
+        if (state.activeTab === 'log') {
+          await loadActionLog(true);
+        }
         return true;
       } catch (err) {
         showToast(err.message, true);
@@ -1680,6 +1979,22 @@
         state.busy = false;
         render();
         scrollSelectedDayIntoView();
+      }
+    }
+
+    async function loadActionLog(silent = false) {
+      if (!state.auth) return;
+      state.logLoading = true;
+      if (!silent) render();
+      try {
+        const scopeKey = state.logScope === 'all' ? 'ALL' : state.monthKey;
+        const res = await callServer('apiGetActionLog', scopeKey, state.auth);
+        state.actionLog = (res && res.entries) || [];
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        state.logLoading = false;
+        if (!silent) render();
       }
     }
 
@@ -1910,10 +2225,18 @@
           </nav>
 
           <main class="main">
+            ${(state.activeTab === 'manage' || state.activeTab === 'log') ? `
+              <div class="mobile-more-switcher" role="tablist" aria-label="More pages">
+                <button class="mobile-more-btn${state.activeTab === 'manage' ? ' active' : ''}" data-tab="manage">${ICONS.manage}<span>Cook Stints</span></button>
+                <button class="mobile-more-btn${state.activeTab === 'log' ? ' active' : ''}" data-tab="log">${ICONS.log}<span>Action Log</span></button>
+              </div>
+            ` : ''}
             ${state.activeTab === 'meals' ? renderMealsTab(md) : ''}
+            ${state.activeTab === 'calendar' ? renderCalendarTab(md) : ''}
             ${state.activeTab === 'expenses' ? renderExpensesTab(md) : ''}
             ${state.activeTab === 'summary' ? renderSummaryTab(md) : ''}
             ${state.activeTab === 'manage' ? renderManageTab(md) : ''}
+            ${state.activeTab === 'log' ? renderActionLogTab(md) : ''}
           </main>
 
           <nav class="bottom-nav" aria-label="Primary navigation">
@@ -1990,19 +2313,208 @@
     }
 
     function renderNavItems(mode) {
-      const tabs = [
+      if (mode === 'desktop') {
+        const tabs = [
+          { id: 'meals', label: 'Meals', icon: ICONS.meals },
+          { id: 'calendar', label: 'Calendar', icon: ICONS.calendar },
+          { id: 'expenses', label: 'Expenses', icon: ICONS.expenses },
+          { id: 'summary', label: 'Summary', icon: ICONS.summary },
+          { id: 'manage', label: 'Stints', icon: ICONS.manage },
+          { id: 'log', label: 'Action Log', icon: ICONS.log }
+        ];
+        return tabs.map(t => {
+          const active = state.activeTab === t.id ? ' active' : '';
+          return `<button class="nav-tab${active}" data-tab="${t.id}">${t.icon}<span>${t.label}</span></button>`;
+        }).join('');
+      }
+      const mobileTabs = [
         { id: 'meals', label: 'Meals', icon: ICONS.meals },
+        { id: 'calendar', label: 'Calendar', icon: ICONS.calendar },
         { id: 'expenses', label: 'Expenses', icon: ICONS.expenses },
         { id: 'summary', label: 'Summary', icon: ICONS.summary },
-        { id: 'manage', label: 'Stints', icon: ICONS.manage }
+        { id: 'more', label: 'More', icon: ICONS.more }
       ];
-      return tabs.map(t => {
-        const active = state.activeTab === t.id ? ' active' : '';
-        if (mode === 'desktop') {
-          return `<button class="nav-tab${active}" data-tab="${t.id}">${t.icon}<span>${t.label}</span></button>`;
-        }
-        return `<button class="bottom-nav-btn${active}" data-tab="${t.id}">${t.icon}<span>${t.label}</span></button>`;
+      return mobileTabs.map(t => {
+        const isActive = t.id === 'more'
+          ? (state.activeTab === 'manage' || state.activeTab === 'log')
+          : state.activeTab === t.id;
+        return `<button class="bottom-nav-btn${isActive ? ' active' : ''}" data-tab="${t.id}">${t.icon}<span>${t.label}</span></button>`;
       }).join('');
+    }
+
+    function renderCalendarTab(md) {
+      const [year, month] = md.monthKey.split('-').map(Number);
+      const monthTitle = new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const firstDow = new Date(year, month - 1, 1).getDay(); // 0=Sun..6=Sat
+      const totalCells = Math.ceil((firstDow + md.daysInMonth) / 7) * 7;
+      const trailingEmpties = totalCells - firstDow - md.daysInMonth;
+
+      // Group expenses by date
+      const expByDate = {};
+      (md.expenses || []).forEach(e => {
+        if (!expByDate[e.date]) expByDate[e.date] = [];
+        expByDate[e.date].push(e);
+      });
+
+      const cooksSeen = [...new Set(md.days.map(d => d.cook).filter(Boolean))];
+      const selDay = md.days[state.selectedDay - 1] || md.days[0];
+      const selLD = computeDayLunchDinner(selDay, md.members);
+      const selExpenses = expByDate[selDay.date] || [];
+      const c = md.currency;
+
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">${esc(monthTitle)}</h2>
+              <p class="panel-subtitle">Tap any day to inspect everyone's meals and bazaar spending.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="badge badge-neutral mono">${md.summary.totalMeals} meals</span>
+              <span class="badge badge-emerald mono">${fmtMoney(md.summary.totalSpent, c)}</span>
+            </div>
+          </div>
+
+          <div class="cal-weekdays">
+            ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(w => `<div class="cal-dow">${w}</div>`).join('')}
+          </div>
+
+          <div class="cal-grid" role="grid" aria-label="Monthly calendar">
+            ${Array.from({ length: firstDow }).map(() => '<div class="cal-cell-empty"></div>').join('')}
+            ${md.days.map(d => {
+              const ld = computeDayLunchDinner(d, md.members);
+              const dayExps = expByDate[d.date] || [];
+              const expTotal = dayExps.reduce((s, x) => s + Number(x.amount || 0), 0);
+              const isSel = d.day === state.selectedDay;
+              const isTod = d.date === md.today;
+              const color = d.cook ? getCookColor(d.cook, md.members) : 'var(--border-strong)';
+              return `
+                <button class="cal-cell${isSel ? ' selected' : ''}${isTod ? ' is-today' : ''}" data-cal-day="${d.day}" aria-pressed="${isSel}">
+                  <div class="cal-cell-top">
+                    <span class="cal-day-num">${d.day}</span>
+                    ${expTotal > 0 ? `<span class="cal-exp-dot" title="${fmtMoney(expTotal, c)} spent">${esc(c)}</span>` : ''}
+                  </div>
+                  <div class="cal-cook-line">
+                    <span class="stint-dot" style="background:${color};width:6px;height:6px;"></span>
+                    <span class="cal-cook-text">${esc(d.cook || '—')}</span>
+                  </div>
+                  <div class="cal-meal-line">
+                    ${d.total > 0
+                      ? `<span class="cal-meal-l">L${ld.lunch}</span><span class="cal-meal-d">D${ld.dinner}</span>`
+                      : '<span class="cal-meal-zero">0</span>'}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+            ${Array.from({ length: trailingEmpties }).map(() => '<div class="cal-cell-empty"></div>').join('')}
+          </div>
+
+          <div class="panel-body" style="padding:10px 16px;border-top:1px solid var(--border);background:var(--surface-subtle);">
+            <div class="stint-legend" style="margin:0;padding:0;border:none;">
+              ${cooksSeen.map(ck => `
+                <span class="stint-legend-item">
+                  <span class="stint-dot" style="background:${getCookColor(ck, md.members)}"></span>
+                  <span>${esc(ck)}</span>
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">${esc(formatHumanDate(selDay.date))}${selDay.date === md.today ? ' · Today' : ''}</h2>
+              <p class="panel-subtitle">Cook: <strong>${esc(selDay.cook || 'Unassigned')}</strong> · Lunch ${selLD.lunch} · Dinner ${selLD.dinner}</p>
+            </div>
+            <button class="btn btn-sm btn-primary" data-open-in-meals="${selDay.day}">Open in Meals</button>
+          </div>
+          <div class="panel-body">
+            <div class="cal-detail-members">
+              ${md.members.map(m => {
+                const mm = selDay.meals[m] || { l: 0, d: 0 };
+                return `
+                  <div class="cal-member-chip">
+                    <span>${esc(m)}</span>
+                    <span class="mono" style="font-size:12px;">
+                      <span class="${mm.l > 0 ? 'cal-meal-l' : 'cal-meal-zero'}">${mm.l}L</span>
+                      <span style="color:var(--border-strong);"> · </span>
+                      <span class="${mm.d > 0 ? 'cal-meal-d' : 'cal-meal-zero'}">${mm.d}D</span>
+                    </span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${selExpenses.length > 0 ? `
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="font-size:12px;font-weight:700;color:var(--ink-secondary);margin-bottom:8px;">Bazaar Expenses on ${esc(selDay.date)}</div>
+                ${selExpenses.map(e => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;font-size:13.5px;">
+                    <span><strong>${esc(e.member)}</strong>${e.note ? ' · ' + esc(e.note) : ''}</span>
+                    <span class="mono" style="font-weight:700;color:var(--shell);">${fmtMoney(e.amount, c)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderActionLogTab(md) {
+      const categories = ['All', 'Meals', 'Expenses', 'Admin'];
+      const filtered = (state.actionLog || []).filter(entry =>
+        state.logCategory === 'All' || entry.category === state.logCategory
+      );
+
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Action Log</h2>
+              <p class="panel-subtitle">Every meal edit, Cook batch action, expense, and schedule change recorded in Google Sheets.</p>
+            </div>
+            <button id="refresh-log-btn" class="btn btn-sm" ${state.logLoading ? 'disabled' : ''}>${ICONS.refresh}<span>${state.logLoading ? 'Loading...' : 'Refresh'}</span></button>
+          </div>
+
+          <div class="log-toolbar">
+            <div class="filter-pills" role="group" aria-label="Filter by category">
+              ${categories.map(cat => `
+                <button class="filter-pill${state.logCategory === cat ? ' active' : ''}" data-log-cat="${cat}">${cat}</button>
+              `).join('')}
+            </div>
+            <div class="filter-pills" role="group" aria-label="Filter by time range">
+              <button class="filter-pill${state.logScope === 'month' ? ' active' : ''}" data-log-scope="month">${esc(md.monthKey)}</button>
+              <button class="filter-pill${state.logScope === 'all' ? ' active' : ''}" data-log-scope="all">All Months</button>
+            </div>
+          </div>
+
+          ${state.logLoading && filtered.length === 0 ? '<div class="empty-state">Loading activity log...</div>' : ''}
+          ${!state.logLoading && filtered.length === 0 ? '<div class="empty-state">No actions logged yet for this filter.</div>' : ''}
+          ${filtered.length > 0 ? `
+            <div>
+              ${filtered.map(entry => {
+                const badgeCls = entry.category === 'Meals'
+                  ? 'badge-emerald'
+                  : (entry.category === 'Expenses' ? 'badge-cook' : 'badge-admin');
+                return `
+                  <div class="log-row">
+                    <div class="log-main">
+                      <div class="log-summary">${esc(entry.summary)}</div>
+                      <div class="log-details">
+                        <span class="badge ${badgeCls}" style="font-size:10.5px;padding:1px 7px;">${esc(entry.category)}</span>
+                        ${entry.details ? `<span>${esc(entry.details)}</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="log-ts">${esc(entry.timestamp)}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </section>
+      `;
     }
 
     function computeDayLunchDinner(dayObj, members) {
@@ -2684,11 +3196,50 @@
 
       document.querySelectorAll('[data-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
-          state.activeTab = btn.dataset.tab;
+          const target = btn.dataset.tab;
+          if (target === 'more') {
+            state.activeTab = state.lastMoreTab || 'manage';
+          } else {
+            state.activeTab = target;
+            if (target === 'manage' || target === 'log') state.lastMoreTab = target;
+          }
           render();
           if (state.activeTab === 'meals') scrollSelectedDayIntoView();
+          if (state.activeTab === 'log') loadActionLog();
         });
       });
+
+      document.querySelectorAll('[data-cal-day]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDay = Number(btn.dataset.calDay);
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-open-in-meals]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDay = Number(btn.dataset.openInMeals);
+          state.activeTab = 'meals';
+          render();
+          scrollSelectedDayIntoView();
+        });
+      });
+
+      document.querySelectorAll('[data-log-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.logCategory = btn.dataset.logCat;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-log-scope]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.logScope = btn.dataset.logScope;
+          loadActionLog();
+        });
+      });
+
+      document.getElementById('refresh-log-btn')?.addEventListener('click', () => loadActionLog());
 
       document.querySelectorAll('[data-day]').forEach(btn => {
         btn.addEventListener('click', () => {

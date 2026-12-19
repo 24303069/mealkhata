@@ -7,6 +7,7 @@
  */
 
 var SETTINGS_SHEET_NAME = 'Settings';
+var ACTION_LOG_SHEET_NAME = 'ActionLog';
 var SUMMARY_TITLE_ROW = 35;
 var SUMMARY_KPI_ROW = 36;
 var SUMMARY_HEADER_ROW = 37;
@@ -71,7 +72,8 @@ function dispatchApiAction_(action, args) {
     apiUpdateStints: apiUpdateStints,
     apiCreateMonth: apiCreateMonth,
     apiSaveMember: apiSaveMember,
-    apiGetMembersAdmin: apiGetMembersAdmin
+    apiGetMembersAdmin: apiGetMembersAdmin,
+    apiGetActionLog: apiGetActionLog
   };
   var fn = handlers[action];
   if (!fn) {
@@ -261,7 +263,17 @@ function apiSetMeal(monthKey, day, targetMember, mealType, count, auth) {
     }
 
     var targetCol = typeKey === 'L' ? memberCols.lCol : memberCols.dCol;
+    var prevCount = Number(sheet.getRange(row, targetCol).getValue()) || 0;
     sheet.getRange(row, targetCol).setValue(safeCount);
+    if (prevCount !== safeCount) {
+      var mealLabel = typeKey === 'L' ? 'Lunch' : 'Dinner';
+      var whoTarget = targetMember === user.name ? 'own' : (targetMember + "'s");
+      appendActionLog_(
+        ss, tz, key, user, 'Meals',
+        user.name + ' set ' + whoTarget + ' ' + mealLabel + ' on ' + dayDateStr + ': ' + prevCount + ' → ' + safeCount,
+        'Day ' + dayNum + ' · ' + targetMember + ' · ' + mealLabel + ' (' + prevCount + ' → ' + safeCount + ')'
+      );
+    }
     SpreadsheetApp.flush();
 
     return buildMonthPayload_(ss, sheet, key, user, config, tz);
@@ -299,6 +311,7 @@ function apiMarkAllMeal(monthKey, day, mealType, count, auth) {
     }
 
     var row = 2 + dayNum;
+    var dayDateStr = formatDayDate_(key, dayNum);
     var dayCook = String(sheet.getRange(row, 3).getValue() || '').trim();
     if (user.role !== 'Manager' && dayCook !== user.name) {
       throw new Error('Only the assigned Cook (' + (dayCook || 'unassigned') + ') or Manager can mark everyone.');
@@ -311,6 +324,12 @@ function apiMarkAllMeal(monthKey, day, mealType, count, auth) {
       var col = typeKey === 'L' ? cols.lCol : cols.dCol;
       sheet.getRange(row, col).setValue(safeCount);
     }
+    var batchLabel = typeKey === 'L' ? 'Lunch' : 'Dinner';
+    appendActionLog_(
+      ss, tz, key, user, 'Meals',
+      user.name + ' set everyone\'s ' + batchLabel + ' = ' + safeCount + ' on ' + dayDateStr,
+      'Day ' + dayNum + ' · All ' + memberNames.length + ' members · ' + batchLabel + ' = ' + safeCount
+    );
     SpreadsheetApp.flush();
 
     return buildMonthPayload_(ss, sheet, key, user, config, tz);
@@ -349,11 +368,18 @@ function apiAddExpense(monthKey, expense, auth) {
       throw new Error('Member "' + memberName + '" is not in this month sheet.');
     }
 
+    var cleanAmt = Math.round(amount * 100) / 100;
     var nextRow = findNextExpenseRow_(sheet);
     var expId = 'EXP-' + new Date().getTime().toString(36).toUpperCase();
-    sheet.getRange(nextRow, 1, 1, 6).setValues([[expId, dateStr, memberName, Math.round(amount * 100) / 100, note, user.name]]);
+    sheet.getRange(nextRow, 1, 1, 6).setValues([[expId, dateStr, memberName, cleanAmt, note, user.name]]);
     sheet.getRange(nextRow, 2).setNumberFormat('@');
     sheet.getRange(nextRow, 4).setNumberFormat('#,##0.##');
+    var curr = config.Currency || DEFAULT_CURRENCY;
+    appendActionLog_(
+      ss, tz, key, user, 'Expenses',
+      user.name + ' added ' + curr + cleanAmt + ' expense for ' + memberName,
+      dateStr + (note ? ' · ' + note : '')
+    );
     SpreadsheetApp.flush();
 
     return buildMonthPayload_(ss, sheet, key, user, config, tz);
@@ -383,6 +409,7 @@ function apiDeleteExpense(monthKey, expenseId, auth) {
     var values = sheet.getRange(EXPENSE_START_ROW, 1, numRows, 6).getValues();
 
     var foundRow = -1;
+    var delInfo = null;
     for (var i = 0; i < values.length; i++) {
       if (String(values[i][0]) === String(expenseId)) {
         var rowMember = String(values[i][2]);
@@ -391,6 +418,12 @@ function apiDeleteExpense(monthKey, expenseId, auth) {
           throw new Error('You can only delete your own expense entries.');
         }
         foundRow = EXPENSE_START_ROW + i;
+        delInfo = {
+          date: String(values[i][1] || ''),
+          member: rowMember,
+          amount: Number(values[i][3]) || 0,
+          note: String(values[i][4] || '')
+        };
         break;
       }
     }
@@ -400,6 +433,12 @@ function apiDeleteExpense(monthKey, expenseId, auth) {
     }
 
     sheet.deleteRow(foundRow);
+    var curr = config.Currency || DEFAULT_CURRENCY;
+    appendActionLog_(
+      ss, tz, key, user, 'Expenses',
+      user.name + ' deleted ' + curr + delInfo.amount + ' expense for ' + delInfo.member,
+      delInfo.date + (delInfo.note ? ' · ' + delInfo.note : '')
+    );
     SpreadsheetApp.flush();
 
     return buildMonthPayload_(ss, sheet, key, user, config, tz);
@@ -440,6 +479,11 @@ function apiUpdateStints(monthKey, payload, auth) {
         cookValues.push([activeMembers[idx]]);
       }
       sheet.getRange(3, 3, daysInMonth, 1).setValues(cookValues);
+      appendActionLog_(
+        ss, tz, key, user, 'Admin',
+        user.name + ' auto-rotated ' + stintDays + '-day cook stints for ' + key,
+        activeMembers.length + ' members · ' + daysInMonth + ' days'
+      );
     } else {
       var startDay = Math.max(1, Math.min(daysInMonth, Number(payload.startDay)));
       var endDay = Math.max(startDay, Math.min(daysInMonth, Number(payload.endDay)));
@@ -449,6 +493,11 @@ function apiUpdateStints(monthKey, payload, auth) {
         rangeValues.push([cookName]);
       }
       sheet.getRange(2 + startDay, 3, endDay - startDay + 1, 1).setValues(rangeValues);
+      appendActionLog_(
+        ss, tz, key, user, 'Admin',
+        user.name + ' assigned Cook Days ' + startDay + '–' + endDay + ' to ' + cookName,
+        key + ' · ' + (endDay - startDay + 1) + ' days'
+      );
     }
 
     SpreadsheetApp.flush();
@@ -478,8 +527,10 @@ function apiCreateMonth(monthKey, auth) {
     }
 
     var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
     createMonthSheetInternal_(ss, key, config);
     writeConfigValue_(ss, 'ActiveMonth', key);
+    appendActionLog_(ss, tz, key, user, 'Admin', user.name + ' created month tab ' + key, 'Set as active month');
     SpreadsheetApp.flush();
 
     return {
@@ -506,6 +557,8 @@ function apiSaveMember(payload, auth) {
       throw new Error('Only a Manager can manage members.');
     }
 
+    var config = readConfig_(ss);
+    var tz = config.Timezone || DEFAULT_TIMEZONE;
     var settingsSheet = ss.getSheetByName(SETTINGS_SHEET_NAME);
     var name = String(payload.name || '').trim();
     var pin = String(payload.pin || '').trim();
@@ -524,10 +577,12 @@ function apiSaveMember(payload, auth) {
       }
     }
 
+    var logMonth = payload.monthKey || config.ActiveMonth || getCurrentMonthKey_(tz);
     if (existingIdx >= 0) {
       var rowNum = existingIdx + 2;
       settingsSheet.getRange(rowNum, 1, 1, 4).setValues([[name, pin, role, active]]);
       settingsSheet.getRange(rowNum, 2).setNumberFormat('@');
+      appendActionLog_(ss, tz, logMonth, user, 'Admin', user.name + ' updated member ' + name, role + ' · ' + (active ? 'Active' : 'Inactive'));
     } else {
       if (members.length >= MAX_SUMMARY_MEMBERS) {
         throw new Error('Maximum of ' + MAX_SUMMARY_MEMBERS + ' members supported.');
@@ -543,6 +598,7 @@ function apiSaveMember(payload, auth) {
           addMemberColumnsToMonthSheet_(monthSheet, name);
         }
       }
+      appendActionLog_(ss, tz, logMonth, user, 'Admin', user.name + ' added member ' + name, role + ' · ' + (active ? 'Active' : 'Inactive'));
     }
 
     SpreadsheetApp.flush();
@@ -571,6 +627,75 @@ function apiGetMembersAdmin(auth) {
     ok: true,
     members: readMembers_(ss)
   };
+}
+
+/**
+ * Returns Action Log entries (filtered by monthKey, or all months if monthKey === 'ALL'), newest first.
+ */
+function apiGetActionLog(monthKey, auth) {
+  ensureInitialized_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  verifyAuth_(ss, auth);
+  var sheet = ensureActionLogSheet_(ss);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    return { ok: true, entries: [] };
+  }
+
+  var values = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+  var filterMonth = String(monthKey || 'ALL').trim();
+  var entries = [];
+  for (var i = values.length - 1; i >= 0; i--) {
+    var row = values[i];
+    var ts = String(row[0] || '').trim();
+    if (!ts) continue;
+    var mKey = String(row[1] || '').trim();
+    if (filterMonth !== 'ALL' && mKey !== filterMonth) continue;
+    entries.push({
+      timestamp: ts,
+      monthKey: mKey,
+      actor: String(row[2] || '').trim(),
+      role: String(row[3] || '').trim(),
+      category: String(row[4] || '').trim(),
+      summary: String(row[5] || '').trim(),
+      details: String(row[6] || '').trim()
+    });
+    if (entries.length >= 250) break;
+  }
+
+  return { ok: true, entries: entries };
+}
+
+function ensureActionLogSheet_(ss) {
+  var sheet = ss.getSheetByName(ACTION_LOG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(ACTION_LOG_SHEET_NAME);
+    sheet.getRange('A1:G1').setValues([['Timestamp', 'Month', 'Actor', 'Role', 'Category', 'Summary', 'Details']]);
+    sheet.getRange('A1:G1').setBackground('#133B34').setFontColor('#FFFFFF').setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.autoResizeColumns(1, 7);
+  }
+  return sheet;
+}
+
+function appendActionLog_(ss, tz, monthKey, user, category, summary, details) {
+  try {
+    var sheet = ensureActionLogSheet_(ss);
+    var ts = Utilities.formatDate(new Date(), tz || DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+    var nextRow = sheet.getLastRow() + 1;
+    sheet.getRange(nextRow, 1, 1, 7).setValues([[
+      ts,
+      String(monthKey || ''),
+      user ? user.name : 'System',
+      user ? user.role : '',
+      String(category || 'General'),
+      String(summary || ''),
+      String(details || '')
+    ]]);
+    sheet.getRange(nextRow, 1, 1, 2).setNumberFormat('@');
+  } catch (_) {
+    // Never block primary user mutation if log append fails
+  }
 }
 
 /* ============================================================================
