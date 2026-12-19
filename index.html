@@ -19,15 +19,15 @@
       --shell: #133B34;
       --shell-hover: #1B4F46;
       --shell-muted: #A9C4BD;
-      --ground: #F6F3EC;
+      --ground: #EFF3F1;
       --surface: #FFFFFF;
-      --surface-subtle: #FAF8F3;
-      --border: #E4DDD1;
-      --border-strong: #CFC5B4;
+      --surface-subtle: #F7FAF8;
+      --border: #D8E2DD;
+      --border-strong: #C2D0C9;
 
-      --ink: #1B2420;
-      --ink-secondary: #52625A;
-      --ink-muted: #6C7B73;
+      --ink: #16221E;
+      --ink-secondary: #4B5F57;
+      --ink-muted: #64776F;
 
       --emerald: #146C43;
       --emerald-bg: #E8F6EE;
@@ -1469,6 +1469,122 @@
       padding: 6px 12px;
     }
 
+    /* Syncing indicator in topbar */
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.14);
+      color: #E2F2EC;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .sync-spinner {
+      width: 11px;
+      height: 11px;
+      border-radius: 99px;
+      border: 1.75px solid rgba(255,255,255,0.3);
+      border-top-color: #FFFFFF;
+      animation: syncSpin 0.75s linear infinite;
+    }
+    @keyframes syncSpin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Clean skeleton shimmer loader */
+    .skeleton-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .skeleton-bar {
+      height: 14px;
+      border-radius: 7px;
+      background: linear-gradient(90deg, #E6ECE9 25%, #F2F6F4 50%, #E6ECE9 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s ease-in-out infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Your Standing banner on Summary */
+    .standing-banner {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .standing-banner.pos { background: var(--emerald-bg); color: var(--emerald); }
+    .standing-banner.neg { background: var(--crimson-bg); color: var(--crimson); }
+    .standing-banner.zero { background: var(--surface-subtle); color: var(--ink-secondary); }
+    .standing-title {
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+    .standing-sub {
+      font-size: 12.5px;
+      opacity: 0.88;
+      margin-top: 2px;
+    }
+    .standing-amount {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    /* Interactive Expense member filter pills */
+    button.spend-pill {
+      appearance: none;
+      cursor: pointer;
+      transition: background 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    button.spend-pill:hover { border-color: var(--shell); }
+    button.spend-pill.active {
+      background: var(--shell);
+      border-color: var(--shell);
+      color: #FFFFFF;
+    }
+    button.spend-pill.active .mono { color: #D2E8DF !important; }
+
+    /* 2-Column Desktop Workspace for Meals */
+    .meals-workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .meals-workspace .section-gap { margin-top: 18px; }
+    .meals-col-side .panel { margin-top: 0; }
+
+    @media (min-width: 960px) {
+      .main.wide-meals { max-width: 1080px; }
+      .meals-workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.32fr) minmax(330px, 1fr);
+        align-items: start;
+        gap: 20px;
+      }
+      .meals-col-side {
+        position: sticky;
+        top: 72px;
+      }
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -1872,6 +1988,8 @@
       logLoading: false,
       logCategory: 'All',
       logScope: 'month',
+      expenseFilterMember: 'ALL',
+      pendingSyncCount: 0,
       busy: false,
       connectError: ''
     };
@@ -2085,23 +2203,96 @@
       render();
     }
 
+    function formatFriendlyTimestamp(tsStr, todayStr) {
+      const m = String(tsStr || '').match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);
+      if (!m) return String(tsStr || '');
+      const datePart = `${m[1]}-${m[2]}-${m[3]}`;
+      let hour = Number(m[4]);
+      const min = m[5];
+      const ampm = hour >= 12 ? 'PM' : 'AM';
+      hour = hour % 12 || 12;
+      const timeStr = `${hour}:${min} ${ampm}`;
+      if (datePart === todayStr) return `Today · ${timeStr}`;
+      const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      const dayLbl = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      return `${dayLbl} · ${timeStr}`;
+    }
+
+    function applyOptimisticMeal_(dayNum, changes) {
+      if (!state.monthData) return null;
+      const snapshot = JSON.parse(JSON.stringify(state.monthData));
+      const md = state.monthData;
+      const dayObj = md.days[dayNum - 1];
+      if (!dayObj) return snapshot;
+
+      changes.forEach(({ member, type, value }) => {
+        if (!dayObj.meals[member]) dayObj.meals[member] = { l: 0, d: 0 };
+        dayObj.meals[member][type.toLowerCase()] = value;
+      });
+
+      // Recompute day total + summary meal counts instantaneously
+      let dayTotal = 0;
+      md.members.forEach(m => {
+        const mm = dayObj.meals[m] || { l: 0, d: 0 };
+        dayTotal += Number(mm.l || 0) + Number(mm.d || 0);
+      });
+      dayObj.total = dayTotal;
+
+      let grandMeals = 0;
+      const totalsByMember = {};
+      md.members.forEach(m => { totalsByMember[m] = 0; });
+      md.days.forEach(d => {
+        md.members.forEach(m => {
+          const c = Number(d.meals[m]?.l || 0) + Number(d.meals[m]?.d || 0);
+          totalsByMember[m] += c;
+          grandMeals += c;
+        });
+      });
+      if (md.summary) {
+        md.summary.totalMeals = grandMeals;
+        (md.summary.members || []).forEach(row => {
+          if (totalsByMember[row.name] !== undefined) row.meals = totalsByMember[row.name];
+        });
+      }
+      return snapshot;
+    }
+
     async function setMeal(targetMember, mealType, newCount) {
       const safe = Math.max(0, Math.min(20, newCount));
+      const dayNum = state.selectedDay;
+      const snapshot = applyOptimisticMeal_(dayNum, [{ member: targetMember, type: mealType, value: safe }]);
+      state.pendingSyncCount++;
+      render();
       try {
-        state.monthData = await callServer('apiSetMeal', state.monthKey, state.selectedDay, targetMember, mealType, safe, state.auth);
+        const fresh = await callServer('apiSetMeal', state.monthKey, dayNum, targetMember, mealType, safe, state.auth);
+        state.pendingSyncCount = Math.max(0, state.pendingSyncCount - 1);
+        if (state.pendingSyncCount === 0) state.monthData = fresh;
         render();
       } catch (err) {
+        state.pendingSyncCount = Math.max(0, state.pendingSyncCount - 1);
+        if (snapshot) state.monthData = snapshot;
         showToast(err.message, true);
+        render();
       }
     }
 
     async function markAllMeal(mealType, count) {
+      const dayNum = state.selectedDay;
+      const members = (state.monthData && state.monthData.members) || [];
+      const snapshot = applyOptimisticMeal_(dayNum, members.map(m => ({ member: m, type: mealType, value: count })));
+      state.pendingSyncCount++;
+      render();
       try {
-        state.monthData = await callServer('apiMarkAllMeal', state.monthKey, state.selectedDay, mealType, count, state.auth);
+        const fresh = await callServer('apiMarkAllMeal', state.monthKey, dayNum, mealType, count, state.auth);
+        state.pendingSyncCount = Math.max(0, state.pendingSyncCount - 1);
+        if (state.pendingSyncCount === 0) state.monthData = fresh;
         showToast((mealType === 'L' ? 'Lunch' : 'Dinner') + ' set to ' + count + ' for everyone');
         render();
       } catch (err) {
+        state.pendingSyncCount = Math.max(0, state.pendingSyncCount - 1);
+        if (snapshot) state.monthData = snapshot;
         showToast(err.message, true);
+        render();
       }
     }
 
@@ -2277,7 +2468,7 @@
       if (!state.bootstrap) {
         root.innerHTML = state.connectError
           ? renderConnectSheet(state.connectError)
-          : '<div class="login-wrap"><div class="empty-state">Connecting to Google Sheet...</div></div>';
+          : `<div class="login-wrap"><div class="skeleton-card" aria-label="Connecting to Google Sheet"><div class="skeleton-bar" style="width:45%;height:20px;"></div><div class="skeleton-bar" style="width:85%;"></div><div class="skeleton-bar" style="width:100%;height:42px;margin-top:6px;"></div><div class="skeleton-bar" style="width:100%;height:42px;"></div></div></div>`;
         document.getElementById('connect-form')?.addEventListener('submit', handleConnectSheet);
         return;
       }
@@ -2300,6 +2491,7 @@
               <div class="brand">
                 <div class="brand-mark">${ICONS.logo}</div>
                 <div class="brand-title">MealKhata</div>
+                ${state.pendingSyncCount > 0 ? '<span class="sync-pill" aria-live="polite"><span class="sync-spinner"></span><span>Saving…</span></span>' : ''}
               </div>
               <div class="topbar-controls">
                 ${deferredInstallPrompt ? '<button id="install-pwa-btn" class="user-chip" style="background:var(--saffron);border-color:var(--saffron);">Install App</button>' : ''}
@@ -2320,7 +2512,7 @@
             </div>
           </nav>
 
-          <main class="main">
+          <main class="main${state.activeTab === 'meals' ? ' wide-meals' : ''}">
             ${(state.activeTab === 'manage' || state.activeTab === 'log') ? `
               <div class="mobile-more-switcher" role="tablist" aria-label="More pages">
                 <button class="mobile-more-btn${state.activeTab === 'manage' ? ' active' : ''}" data-tab="manage">${ICONS.manage}<span>Cook Stints</span></button>
@@ -2603,7 +2795,7 @@
                         ${entry.details ? `<span>${esc(entry.details)}</span>` : ''}
                       </div>
                     </div>
-                    <div class="log-ts">${esc(entry.timestamp)}</div>
+                    <div class="log-ts" title="${esc(entry.timestamp)}">${esc(formatFriendlyTimestamp(entry.timestamp, md.today))}</div>
                   </div>
                 `;
               }).join('')}
@@ -2766,6 +2958,8 @@
       const cooksSeen = [...new Set(md.days.map(d => d.cook).filter(Boolean))];
 
       return `
+        <div class="meals-workspace">
+        <div class="meals-col-main">
         <section class="panel">
           <div class="dash-date-bar">
             <div class="day-nav-group">
@@ -2884,8 +3078,10 @@
             `).join('')}
           </div>
         </section>
+        </div>
 
-        <section class="panel section-gap">
+        <div class="meals-col-side">
+        <section class="panel">
           <div class="panel-header">
             <div>
               <h2 class="panel-title">Household Meals</h2>
@@ -2937,6 +3133,8 @@
             }).join('')}
           </div>
         </section>
+        </div>
+        </div>
       `;
     }
 
@@ -3010,35 +3208,42 @@
 
         <section class="panel section-gap">
           <div class="panel-header">
-            <h2 class="panel-title">Expense Log (${md.expenses.length})</h2>
+            <h2 class="panel-title">Expense Log (${(state.expenseFilterMember === 'ALL' ? md.expenses : md.expenses.filter(e => e.member === state.expenseFilterMember)).length})</h2>
+            ${state.expenseFilterMember !== 'ALL' ? '<button class="btn btn-sm" data-exp-filter="ALL">Show All</button>' : ''}
           </div>
-          <div class="spend-pills">
+          <div class="spend-pills" role="group" aria-label="Filter expenses by member">
+            <button class="spend-pill${state.expenseFilterMember === 'ALL' ? ' active' : ''}" data-exp-filter="ALL">
+              <span>All</span>
+              <span class="mono" style="color:var(--shell);">${fmtMoney(md.summary.totalSpent, c)}</span>
+            </button>
             ${md.summary.members.map(m => `
-              <span class="spend-pill">
+              <button class="spend-pill${state.expenseFilterMember === m.name ? ' active' : ''}" data-exp-filter="${esc(m.name)}">
                 <span>${esc(m.name)}</span>
                 <span class="mono" style="color:var(--shell);">${fmtMoney(m.spent, c)}</span>
-              </span>
+              </button>
             `).join('')}
           </div>
-          ${md.expenses.length === 0 ? '<div class="empty-state">No grocery expenses logged for ' + esc(md.monthKey) + ' yet.</div>' : `
-            <div>
-              ${md.expenses.map(e => {
-                const canDel = !md.isLocked && (state.auth.role === 'Manager' || e.member === state.auth.name || e.addedBy === state.auth.name);
-                return `
-                  <div class="expense-row">
-                    <div>
-                      <div style="font-weight:700;">${esc(e.member)} <span style="font-weight:500;color:var(--ink-secondary);">${e.note ? '· ' + esc(e.note) : ''}</span></div>
-                      <div class="expense-meta mono">${esc(e.date)} · Added by ${esc(e.addedBy)}</div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <span class="mono" style="font-weight:700;font-size:15px;">${fmtMoney(e.amount, c)}</span>
-                      ${canDel ? `<button class="btn-icon" data-del-exp="${esc(e.id)}" title="Delete expense" aria-label="Delete expense">${ICONS.trash}</button>` : ''}
-                    </div>
+          ${(() => {
+            const list = state.expenseFilterMember === 'ALL' ? md.expenses : md.expenses.filter(e => e.member === state.expenseFilterMember);
+            if (list.length === 0) {
+              return '<div class="empty-state">No grocery expenses logged' + (state.expenseFilterMember === 'ALL' ? ' for ' + esc(md.monthKey) : ' for ' + esc(state.expenseFilterMember)) + ' yet.</div>';
+            }
+            return `<div>${list.map(e => {
+              const canDel = !md.isLocked && (state.auth.role === 'Manager' || e.member === state.auth.name || e.addedBy === state.auth.name);
+              return `
+                <div class="expense-row">
+                  <div>
+                    <div style="font-weight:700;">${esc(e.member)} <span style="font-weight:500;color:var(--ink-secondary);">${e.note ? '· ' + esc(e.note) : ''}</span></div>
+                    <div class="expense-meta mono">${esc(e.date)} · Added by ${esc(e.addedBy)}</div>
                   </div>
-                `;
-              }).join('')}
-            </div>
-          `}
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="mono" style="font-weight:700;font-size:15px;">${fmtMoney(e.amount, c)}</span>
+                    ${canDel ? `<button class="btn-icon" data-del-exp="${esc(e.id)}" title="Delete expense" aria-label="Delete expense">${ICONS.trash}</button>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}</div>`;
+          })()}
         </section>
       `;
     }
@@ -3049,6 +3254,29 @@
       const isManager = state.auth.role === 'Manager';
       const paidMap = md.paidTransfers || {};
       const paidCount = md.transfers.filter(t => !!paidMap[`${t.from}->${t.to}`]).length;
+      const myRow = (s.members || []).find(m => m.name === state.auth.name);
+      const myTransfersOut = (md.transfers || []).filter(t => t.from === state.auth.name && !paidMap[`${t.from}->${t.to}`]);
+      const myStanding = (() => {
+        if (!myRow) return '';
+        const cls = myRow.net > 0.5 ? 'pos' : (myRow.net < -0.5 ? 'neg' : 'zero');
+        const title = myRow.net > 0.5
+          ? 'You are owed money this month'
+          : (myRow.net < -0.5 ? 'You owe the household' : 'You are settled');
+        const sub = myRow.net < -0.5 && myTransfersOut.length > 0
+          ? 'Next transfer: pay ' + myTransfersOut.map(t => `${t.to} (${fmtMoney(t.amount, c)})`).join(', ')
+          : `${myRow.meals} meals · Cost ${fmtMoney(myRow.cost, c)} · Spent ${fmtMoney(myRow.spent, c)}`;
+        const sign = myRow.net > 0 ? '+' : '';
+        return `
+          <div class="standing-banner ${cls}">
+            <div>
+              <div class="standing-title">${esc(title)}</div>
+              <div class="standing-sub">${esc(sub)}</div>
+            </div>
+            <div class="standing-amount">${sign}${fmtMoney(myRow.net, c)}</div>
+          </div>
+        `;
+      })();
+
       return `
         <section class="panel">
           <div class="panel-header">
@@ -3064,6 +3292,7 @@
               <button id="copy-summary-btn" class="btn btn-sm">${ICONS.copy}<span>Copy Summary</span></button>
             </div>
           </div>
+          ${myStanding}
           <div class="ledger-strip">
             <div class="ledger-cell">
               <div class="ledger-label">Total Spent</div>
@@ -3468,6 +3697,13 @@
       });
 
       document.getElementById('expense-form')?.addEventListener('submit', handleAddExpense);
+      document.querySelectorAll('[data-exp-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = btn.dataset.expFilter;
+          state.expenseFilterMember = (state.expenseFilterMember === m && m !== 'ALL') ? 'ALL' : m;
+          render();
+        });
+      });
       document.querySelectorAll('[data-del-exp]').forEach(btn => {
         btn.addEventListener('click', () => handleDeleteExpense(btn.dataset.delExp));
       });
