@@ -141,6 +141,124 @@ function setupSpreadsheet() {
   return { ok: true, activeMonth: activeMonth };
 }
 
+/**
+ * One-click Demo Seeder: run from the Apps Script toolbar (select seedDecemberDemoData -> Run).
+ * Populates realistic December (2026-12) meals, bazaar expenses, and Action Log entries
+ * using your REAL active housemates from Settings, while keeping 2027-01 as a clean slate.
+ */
+function seedDecemberDemoData() {
+  ensureInitialized_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var config = readConfig_(ss);
+  var tz = config.Timezone || DEFAULT_TIMEZONE;
+  var members = readMembers_(ss).filter(function(m) { return m.active; });
+  if (members.length === 0) {
+    throw new Error('No active members found in Settings.');
+  }
+
+  var demoMonth = '2026-12';
+  var existingDemo = ss.getSheetByName(demoMonth);
+  if (existingDemo) {
+    ss.deleteSheet(existingDemo);
+  }
+
+  // Create fresh 2026-12 tab with real member columns and live formulas
+  var sheet = createMonthSheetInternal_(ss, demoMonth, config);
+  var memberNames = members.map(function(m) { return m.name; });
+  var stintDays = Number(config.StintDays) || Math.max(5, Math.floor(30 / memberNames.length));
+
+  // Assign rotating cooks across all 31 days of December
+  var cookValues = [];
+  for (var d = 1; d <= 31; d++) {
+    cookValues.push([memberNames[Math.floor((d - 1) / stintDays) % memberNames.length]]);
+  }
+  sheet.getRange(3, 3, 31, 1).setValues(cookValues);
+
+  // Seed realistic Lunch & Dinner counts for Days 1..18 (leave Days 19..31 at 0 for live demo)
+  var mealGrid = [];
+  for (var day = 1; day <= 18; day++) {
+    var rowVals = [];
+    for (var m = 0; m < memberNames.length; m++) {
+      // Realistic pattern: mostly 1, occasional 0 (ate out), occasional 2 (guest meal)
+      var lunch = ((day + m * 2) % 7 === 0) ? 0 : (((day === 12 && m === 0) || (day === 16 && m === 1)) ? 2 : 1);
+      var dinner = ((day * 3 + m) % 11 === 0) ? 0 : ((day === 14 && m === (memberNames.length - 1)) ? 2 : 1);
+      rowVals.push(lunch, dinner);
+    }
+    mealGrid.push(rowVals);
+  }
+  sheet.getRange(3, 4, 18, memberNames.length * 2).setValues(mealGrid);
+
+  // Seed realistic bazaar expenses in Taka across the first 4 cooks
+  var sampleExpenses = [
+    { date: '2026-12-03', idx: 0, amount: 2850, note: 'Rice 10kg, soybean oil, onions, spices' },
+    { date: '2026-12-05', idx: 0, amount: 2350, note: 'Broiler chicken, eggs, potatoes, veggies' },
+    { date: '2026-12-09', idx: 1 % memberNames.length, amount: 4900, note: 'Stint 2 bazaar (rui fish, lentils, veggies)' },
+    { date: '2026-12-14', idx: 2 % memberNames.length, amount: 5150, note: 'Stint 3 bazaar (beef, chicken, rice, oil)' },
+    { date: '2026-12-18', idx: 3 % memberNames.length, amount: 2450, note: 'Stint 4 bazaar so far (fish, eggs, greens)' }
+  ];
+  var expRows = [];
+  for (var e = 0; e < sampleExpenses.length; e++) {
+    var item = sampleExpenses[e];
+    var payer = memberNames[item.idx];
+    expRows.push(['EXP-DEMO' + (e + 1), item.date, payer, item.amount, item.note, payer]);
+  }
+  sheet.getRange(EXPENSE_START_ROW, 1, expRows.length, 6).setValues(expRows);
+  sheet.getRange(EXPENSE_START_ROW, 2, expRows.length, 1).setNumberFormat('@');
+  sheet.getRange(EXPENSE_START_ROW, 4, expRows.length, 1).setNumberFormat('#,##0.##');
+
+  // Seed realistic Action Log entries for 2026-12 so Action Log looks alive during demo
+  var logSheet = ensureActionLogSheet_(ss);
+  var demoLogs = [
+    ['2026-12-05 19:15:00', demoMonth, memberNames[0], 'Manager', 'Expenses', memberNames[0] + ' added ৳2350 expense for ' + memberNames[0], '2026-12-05 · Broiler chicken, eggs, potatoes, veggies'],
+    ['2026-12-09 20:30:00', demoMonth, memberNames[1 % memberNames.length], 'Member', 'Expenses', memberNames[1 % memberNames.length] + ' added ৳4900 expense for ' + memberNames[1 % memberNames.length], '2026-12-09 · Stint 2 bazaar (rui fish, lentils, veggies)'],
+    ['2026-12-12 11:20:00', demoMonth, memberNames[0], 'Manager', 'Meals', memberNames[0] + ' set own Lunch on 2026-12-12: 1 → 2', 'Day 12 · ' + memberNames[0] + ' · Lunch (1 → 2, guest meal)'],
+    ['2026-12-14 21:05:00', demoMonth, memberNames[2 % memberNames.length], 'Member', 'Expenses', memberNames[2 % memberNames.length] + ' added ৳5150 expense for ' + memberNames[2 % memberNames.length], '2026-12-14 · Stint 3 bazaar (beef, chicken, rice, oil)'],
+    ['2026-12-17 19:40:00', demoMonth, memberNames[3 % memberNames.length], 'Member', 'Meals', memberNames[3 % memberNames.length] + " set everyone's Dinner = 1 on 2026-12-17", 'Day 17 · All ' + memberNames.length + ' members · Dinner = 1'],
+    ['2026-12-18 10:15:00', demoMonth, memberNames[3 % memberNames.length], 'Member', 'Expenses', memberNames[3 % memberNames.length] + ' added ৳2450 expense for ' + memberNames[3 % memberNames.length], '2026-12-18 · Stint 4 bazaar so far (fish, eggs, greens)']
+  ];
+  var logStartRow = logSheet.getLastRow() + 1;
+  logSheet.getRange(logStartRow, 1, demoLogs.length, 7).setValues(demoLogs);
+  logSheet.getRange(logStartRow, 1, demoLogs.length, 2).setNumberFormat('@');
+
+  // Ensure 2027-01 exists as a clean slate (never overwrites if you already created it)
+  if (!ss.getSheetByName('2027-01')) {
+    createMonthSheetInternal_(ss, '2027-01', config);
+  }
+
+  // Point ActiveMonth to 2026-12 so the demo opens immediately (switch to 2027-01 anytime!)
+  writeConfigValue_(ss, 'ActiveMonth', demoMonth);
+  SpreadsheetApp.flush();
+
+  return { ok: true, seededMonth: demoMonth, cleanSlateMonth: '2027-01', members: memberNames };
+}
+
+/**
+ * Optional cleanup helper: removes the 2026-12 demo tab & its ActionLog rows and switches ActiveMonth to 2027-01.
+ */
+function clearDecemberDemoData() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var demoSheet = ss.getSheetByName('2026-12');
+  if (demoSheet) ss.deleteSheet(demoSheet);
+
+  var logSheet = ss.getSheetByName(ACTION_LOG_SHEET_NAME);
+  if (logSheet && logSheet.getLastRow() >= 2) {
+    var vals = logSheet.getRange(2, 2, logSheet.getLastRow() - 1, 1).getValues();
+    for (var i = vals.length - 1; i >= 0; i--) {
+      if (String(vals[i][0]).trim() === '2026-12') {
+        logSheet.deleteRow(i + 2);
+      }
+    }
+  }
+
+  var config = readConfig_(ss);
+  if (!ss.getSheetByName('2027-01')) {
+    createMonthSheetInternal_(ss, '2027-01', config);
+  }
+  writeConfigValue_(ss, 'ActiveMonth', '2027-01');
+  SpreadsheetApp.flush();
+  return { ok: true, activeMonth: '2027-01' };
+}
+
 /* ============================================================================
  * PUBLIC API (Called from Index.html via google.script.run)
  * ========================================================================== */
