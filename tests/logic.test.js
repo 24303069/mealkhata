@@ -60,7 +60,7 @@ test('computeSummaryAndSettlement_ calculates exact meal rate and balances', () 
   });
 });
 
-test('computeSummaryAndSettlement_ handles uneven spending and produces zero-sum minimal transfers', () => {
+test('computeSummaryAndSettlement_ produces balanced Mess Manager Collect and Payout transfers', () => {
   const members = ['Rahim', 'Karim', 'Nafis', 'Tanvir'];
   // Total meals = 100, Total spent = 10,000 -> Meal rate = 100/meal
   const meals = { Rahim: 30, Karim: 25, Nafis: 25, Tanvir: 20 };
@@ -78,16 +78,14 @@ test('computeSummaryAndSettlement_ handles uneven spending and produces zero-sum
   assert.strictEqual(byName.Nafis.status, 'Owes');
   assert.strictEqual(byName.Tanvir.net, -2000);
 
-  // Verify transfers settle every balance to 0
-  const postTransfer = { Rahim: 3000, Karim: 1500, Nafis: -2500, Tanvir: -2000 };
-  res.transfers.forEach(t => {
-    postTransfer[t.from] += t.amount;
-    postTransfer[t.to] -= t.amount;
-  });
-  Object.values(postTransfer).forEach(val => {
-    assert.ok(Math.abs(val) < 0.01, `Expected settled balance 0, got ${val}`);
-  });
-  assert.ok(res.transfers.length <= 3, 'Should require at most N-1 transfers');
+  const collects = res.transfers.filter(t => t.kind === 'collect');
+  const payouts = res.transfers.filter(t => t.kind === 'payout');
+  assert.strictEqual(collects.length, 2);
+  assert.strictEqual(payouts.length, 2);
+  const totalCollect = collects.reduce((s, t) => s + t.amount, 0);
+  const totalPayout = payouts.reduce((s, t) => s + t.amount, 0);
+  assert.strictEqual(totalCollect, 4500);
+  assert.strictEqual(totalPayout, 4500);
 });
 
 test('computeSummaryAndSettlement_ handles zero meals gracefully without NaN/Infinity', () => {

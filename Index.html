@@ -1698,16 +1698,10 @@
         });
         creditors.sort((a, b) => b.amount - a.amount);
         debtors.sort((a, b) => b.amount - a.amount);
-        const transfers = [];
-        let ci = 0, di = 0;
-        while (ci < creditors.length && di < debtors.length) {
-          const pay = Math.min(creditors[ci].amount, debtors[di].amount);
-          if (pay >= 0.5) transfers.push({ from: debtors[di].name, to: creditors[ci].name, amount: Math.round(pay * 100) / 100 });
-          creditors[ci].amount = Math.round((creditors[ci].amount - pay) * 100) / 100;
-          debtors[di].amount = Math.round((debtors[di].amount - pay) * 100) / 100;
-          if (creditors[ci].amount < 0.5) ci++;
-          if (debtors[di].amount < 0.5) di++;
-        }
+        const transfers = [
+          ...debtors.map(d => ({ kind: 'collect', from: d.name, to: 'Mess', amount: Math.round(d.amount * 100) / 100 })),
+          ...creditors.map(c => ({ kind: 'payout', from: 'Mess', to: c.name, amount: Math.round(c.amount * 100) / 100 }))
+        ];
 
         return {
           ok: true, monthKey: key, daysInMonth: md.days.length, today, currency: '৳', stintDays: 5,
@@ -2394,7 +2388,9 @@
     async function handleToggleTransferPaid(from, to, amount, paid) {
       try {
         state.monthData = await callServer('apiToggleTransferPaid', state.monthKey, { from, to, amount }, paid, state.auth);
-        showToast(paid ? `Marked ${from} → ${to} as Paid` : `Marked ${from} → ${to} as Unpaid`);
+        const isCollect = to === 'Mess';
+        const label = isCollect ? (paid ? 'Collected' : 'Uncollected') : (paid ? 'Paid' : 'Unpaid');
+        showToast(isCollect ? `${from} → Mess marked ${label}` : `Mess → ${to} marked ${label}`);
         render();
       } catch (err) {
         showToast(err.message, true);
@@ -2428,10 +2424,26 @@
       }
     }
 
+    function computeMessSettlement(summaryMembers) {
+      const collects = [];
+      const payouts = [];
+      (summaryMembers || []).forEach(m => {
+        if (m.net < -0.5) {
+          collects.push({ kind: 'collect', from: m.name, to: 'Mess', amount: Math.round((-m.net) * 100) / 100 });
+        } else if (m.net > 0.5) {
+          payouts.push({ kind: 'payout', from: 'Mess', to: m.name, amount: Math.round(m.net * 100) / 100 });
+        }
+      });
+      collects.sort((a, b) => b.amount - a.amount);
+      payouts.sort((a, b) => b.amount - a.amount);
+      return { collects, payouts };
+    }
+
     function copySettlementText() {
       const md = state.monthData;
       const c = md.currency;
       const paidMap = md.paidTransfers || {};
+      const { collects, payouts } = computeMessSettlement(md.summary.members);
       const lines = [
         `MealKhata Summary (${md.monthKey})${md.isLocked ? ' [CLOSED]' : ''}`,
         `Total Spent: ${fmtMoney(md.summary.totalSpent, c)} | Total Meals: ${md.summary.totalMeals}`,
@@ -2443,11 +2455,18 @@
         const sign = m.net > 0 ? '+' : '';
         lines.push(`- ${m.name}: ${m.meals} meals | Spent ${fmtMoney(m.spent, c)} | ${sign}${fmtMoney(m.net, c)} (${m.status})`);
       });
-      if (md.transfers.length > 0) {
-        lines.push('', 'Who Pays Whom:');
-        md.transfers.forEach(t => {
-          const isPaid = !!paidMap[`${t.from}->${t.to}`];
-          lines.push(`- ${t.from} -> ${t.to}: ${fmtMoney(t.amount, c)}${isPaid ? ' [PAID]' : ''}`);
+      if (collects.length > 0) {
+        lines.push('', '1. Collect from Members (Pay to Manager):');
+        collects.forEach(t => {
+          const done = !!paidMap[`${t.from}->${t.to}`];
+          lines.push(`- ${t.from} -> Mess: ${fmtMoney(t.amount, c)}${done ? ' [COLLECTED]' : ''}`);
+        });
+      }
+      if (payouts.length > 0) {
+        lines.push('', '2. Pay Out to Members (From Manager):');
+        payouts.forEach(t => {
+          const done = !!paidMap[`${t.from}->${t.to}`];
+          lines.push(`- Mess -> ${t.to}: ${fmtMoney(t.amount, c)}${done ? ' [PAID]' : ''}`);
         });
       }
       navigator.clipboard?.writeText(lines.join('\n'))
@@ -3256,18 +3275,33 @@
       const s = md.summary;
       const isManager = state.auth.role === 'Manager';
       const paidMap = md.paidTransfers || {};
-      const paidCount = md.transfers.filter(t => !!paidMap[`${t.from}->${t.to}`]).length;
+      const { collects, payouts } = computeMessSettlement(s.members);
+
+      const managerNames = (state.bootstrap && state.bootstrap.members || [])
+        .filter(m => m.role === 'Manager')
+        .map(m => m.name);
+      const primaryManager = managerNames[0] || 'Manager';
+
+      const totalCollectAmt = Math.round(collects.reduce((acc, t) => acc + t.amount, 0) * 100) / 100;
+      const collectedAmt = Math.round(collects.filter(t => !!paidMap[`${t.from}->${t.to}`]).reduce((acc, t) => acc + t.amount, 0) * 100) / 100;
+      const collectedCount = collects.filter(t => !!paidMap[`${t.from}->${t.to}`]).length;
+
+      const totalPayoutAmt = Math.round(payouts.reduce((acc, t) => acc + t.amount, 0) * 100) / 100;
+      const paidOutAmt = Math.round(payouts.filter(t => !!paidMap[`${t.from}->${t.to}`]).reduce((acc, t) => acc + t.amount, 0) * 100) / 100;
+      const paidOutCount = payouts.filter(t => !!paidMap[`${t.from}->${t.to}`]).length;
+
       const myRow = (s.members || []).find(m => m.name === state.auth.name);
-      const myTransfersOut = (md.transfers || []).filter(t => t.from === state.auth.name && !paidMap[`${t.from}->${t.to}`]);
       const myStanding = (() => {
         if (!myRow) return '';
         const cls = myRow.net > 0.5 ? 'pos' : (myRow.net < -0.5 ? 'neg' : 'zero');
         const title = myRow.net > 0.5
-          ? 'You are owed money this month'
-          : (myRow.net < -0.5 ? 'You owe the household' : 'You are settled');
-        const sub = myRow.net < -0.5 && myTransfersOut.length > 0
-          ? 'Next transfer: pay ' + myTransfersOut.map(t => `${t.to} (${fmtMoney(t.amount, c)})`).join(', ')
-          : `${myRow.meals} meals · Cost ${fmtMoney(myRow.cost, c)} · Spent ${fmtMoney(myRow.spent, c)}`;
+          ? 'You are owed money from the mess'
+          : (myRow.net < -0.5 ? 'You owe money to the mess' : 'You are settled');
+        const sub = myRow.net < -0.5
+          ? `Pay ${fmtMoney(-myRow.net, c)} to Mess Manager (${primaryManager}) · ${myRow.meals} meals`
+          : (myRow.net > 0.5
+            ? `Receive ${fmtMoney(myRow.net, c)} from Mess Manager (${primaryManager}) · ${myRow.meals} meals`
+            : `${myRow.meals} meals · Cost ${fmtMoney(myRow.cost, c)} · Spent ${fmtMoney(myRow.spent, c)}`);
         const sign = myRow.net > 0 ? '+' : '';
         return `
           <div class="standing-banner ${cls}">
@@ -3346,35 +3380,79 @@
         <section class="panel section-gap">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Who Pays Whom</h2>
-              <p class="panel-subtitle">Minimum transfers needed to settle ${esc(md.monthKey)} completely.</p>
+              <h2 class="panel-title">Collect from Members</h2>
+              <p class="panel-subtitle">Mess Manager (${esc(primaryManager)}) collects from everyone who owes the mess.</p>
             </div>
-            ${md.transfers.length > 0 ? `<span class="badge ${paidCount === md.transfers.length ? 'badge-emerald' : 'badge-neutral'} mono">${paidCount}/${md.transfers.length} paid</span>` : ''}
+            ${collects.length > 0 ? `<span class="badge ${collectedCount === collects.length ? 'badge-emerald' : 'badge-crimson'} mono">${fmtMoney(collectedAmt, c)} / ${fmtMoney(totalCollectAmt, c)}</span>` : ''}
           </div>
-          ${md.transfers.length === 0 ? '<div class="empty-state">Everyone is settled — no transfers needed.</div>' : `
+          ${collects.length === 0 ? '<div class="empty-state">No one owes money for ' + esc(md.monthKey) + '.</div>' : `
             <div class="transfer-list">
-              ${md.transfers.map(t => {
+              ${collects.map(t => {
                 const tKey = `${t.from}->${t.to}`;
                 const paidInfo = paidMap[tKey];
-                const isPaid = !!paidInfo;
-                const canToggle = isManager || state.auth.name === t.from || state.auth.name === t.to;
+                const isDone = !!paidInfo;
+                const canToggle = isManager || state.auth.name === t.from;
+                const isMgrRow = managerNames.includes(t.from);
                 return `
-                  <div class="transfer-row" style="${isPaid ? 'background:#F4FBF7;' : ''}">
+                  <div class="transfer-row" style="${isDone ? 'background:#F4FBF7;' : ''}">
                     <div>
-                      <div class="transfer-route" style="${isPaid ? 'text-decoration:line-through;color:var(--ink-secondary);' : ''}">
+                      <div class="transfer-route" style="${isDone ? 'text-decoration:line-through;color:var(--ink-secondary);' : ''}">
                         <span>${esc(t.from)}</span>
+                        ${isMgrRow ? '<span class="badge badge-neutral" style="font-size:10.5px;padding:1px 6px;">Manager</span>' : ''}
                         <span class="transfer-arrow">${ICONS.arrow}</span>
-                        <span>${esc(t.to)}</span>
+                        <span>Mess (${esc(primaryManager)})</span>
                       </div>
-                      ${isPaid ? `<div style="font-size:11.5px;color:var(--emerald);margin-top:2px;">Paid · confirmed by ${esc(paidInfo.paidBy)}</div>` : ''}
+                      ${isDone ? `<div style="font-size:11.5px;color:var(--emerald);margin-top:2px;">Collected · confirmed by ${esc(paidInfo.paidBy)}</div>` : ''}
                     </div>
                     <div style="display:flex;align-items:center;gap:10px;">
-                      <div class="transfer-amt" style="${isPaid ? 'color:var(--emerald);' : ''}">${fmtMoney(t.amount, c)}</div>
+                      <div class="transfer-amt" style="${isDone ? 'color:var(--emerald);' : ''}">${fmtMoney(t.amount, c)}</div>
                       ${canToggle ? `
-                        <button class="btn btn-sm ${isPaid ? '' : 'btn-primary'}" data-toggle-paid="${esc(t.from)}|${esc(t.to)}|${t.amount}|${isPaid ? '0' : '1'}">
-                          ${isPaid ? 'Undo' : 'Mark Paid'}
+                        <button class="btn btn-sm ${isDone ? '' : 'btn-primary'}" data-toggle-paid="${esc(t.from)}|${esc(t.to)}|${t.amount}|${isDone ? '0' : '1'}">
+                          ${isDone ? 'Undo' : 'Mark Collected'}
                         </button>
-                      ` : (isPaid ? '<span class="badge badge-emerald">Paid</span>' : '<span class="badge badge-neutral">Pending</span>')}
+                      ` : (isDone ? '<span class="badge badge-emerald">Collected</span>' : '<span class="badge badge-neutral">Pending</span>')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </section>
+
+        <section class="panel section-gap">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Pay Out to Members</h2>
+              <p class="panel-subtitle">Once collected, Mess Manager (${esc(primaryManager)}) pays everyone who is owed.</p>
+            </div>
+            ${payouts.length > 0 ? `<span class="badge ${paidOutCount === payouts.length ? 'badge-emerald' : 'badge-neutral'} mono">${fmtMoney(paidOutAmt, c)} / ${fmtMoney(totalPayoutAmt, c)}</span>` : ''}
+          </div>
+          ${payouts.length === 0 ? '<div class="empty-state">No payouts needed for ' + esc(md.monthKey) + '.</div>' : `
+            <div class="transfer-list">
+              ${payouts.map(t => {
+                const tKey = `${t.from}->${t.to}`;
+                const paidInfo = paidMap[tKey];
+                const isDone = !!paidInfo;
+                const canToggle = isManager || state.auth.name === t.to;
+                const isMgrRow = managerNames.includes(t.to);
+                return `
+                  <div class="transfer-row" style="${isDone ? 'background:#F4FBF7;' : ''}">
+                    <div>
+                      <div class="transfer-route" style="${isDone ? 'text-decoration:line-through;color:var(--ink-secondary);' : ''}">
+                        <span>Mess (${esc(primaryManager)})</span>
+                        <span class="transfer-arrow">${ICONS.arrow}</span>
+                        <span>${esc(t.to)}</span>
+                        ${isMgrRow ? '<span class="badge badge-neutral" style="font-size:10.5px;padding:1px 6px;">Manager keeps</span>' : ''}
+                      </div>
+                      ${isDone ? `<div style="font-size:11.5px;color:var(--emerald);margin-top:2px;">Paid out · confirmed by ${esc(paidInfo.paidBy)}</div>` : ''}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <div class="transfer-amt" style="${isDone ? 'color:var(--emerald);' : ''}">${fmtMoney(t.amount, c)}</div>
+                      ${canToggle ? `
+                        <button class="btn btn-sm ${isDone ? '' : 'btn-primary'}" data-toggle-paid="${esc(t.from)}|${esc(t.to)}|${t.amount}|${isDone ? '0' : '1'}">
+                          ${isDone ? 'Undo' : 'Mark Paid'}
+                        </button>
+                      ` : (isDone ? '<span class="badge badge-emerald">Paid</span>' : '<span class="badge badge-neutral">Pending</span>')}
                     </div>
                   </div>
                 `;

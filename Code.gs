@@ -1492,22 +1492,25 @@ function computeSummaryAndSettlement_(memberNames, mealTotalsByMember, spentByMe
   creditors.sort(function(a, b) { return b.amount - a.amount; });
   debtors.sort(function(a, b) { return b.amount - a.amount; });
 
+  // Hub-and-spoke Mess Manager settlement:
+  // 1) Manager collects from everyone who owes (kind: 'collect', from -> 'Mess')
+  // 2) Manager pays forward to everyone who is owed (kind: 'payout', 'Mess' -> to)
   var transfers = [];
-  var ci = 0;
-  var di = 0;
-  while (ci < creditors.length && di < debtors.length) {
-    var pay = Math.min(creditors[ci].amount, debtors[di].amount);
-    if (pay >= 0.5) {
-      transfers.push({
-        from: debtors[di].name,
-        to: creditors[ci].name,
-        amount: Math.round(pay * 100) / 100
-      });
-    }
-    creditors[ci].amount = Math.round((creditors[ci].amount - pay) * 100) / 100;
-    debtors[di].amount = Math.round((debtors[di].amount - pay) * 100) / 100;
-    if (creditors[ci].amount < 0.5) ci++;
-    if (debtors[di].amount < 0.5) di++;
+  for (var di = 0; di < debtors.length; di++) {
+    transfers.push({
+      kind: 'collect',
+      from: debtors[di].name,
+      to: 'Mess',
+      amount: Math.round(debtors[di].amount * 100) / 100
+    });
+  }
+  for (var ci = 0; ci < creditors.length; ci++) {
+    transfers.push({
+      kind: 'payout',
+      from: 'Mess',
+      to: creditors[ci].name,
+      amount: Math.round(creditors[ci].amount * 100) / 100
+    });
   }
 
   return {
