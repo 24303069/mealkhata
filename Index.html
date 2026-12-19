@@ -1839,7 +1839,7 @@
           logAction(key, u, 'Admin', `${u.name} created month tab ${key}`, 'Set as active month');
           return { ok: true, monthKey: key, months: Object.keys(months).sort().reverse() };
         },
-        apiGetMembersAdmin: (auth) => { verify(auth); return { ok: true, members: [...members] }; },
+        apiGetMembersAdmin: (auth) => { const u = verify(auth); if (u.role !== 'Manager') throw new Error('Only a Manager can view member PINs.'); return { ok: true, members: [...members] }; },
         apiSaveMember: (payload, auth) => {
           const u = verify(auth);
           if (u.role !== 'Manager') throw new Error('Manager only.');
@@ -1990,6 +1990,7 @@
       logScope: 'month',
       expenseFilterMember: 'ALL',
       pendingSyncCount: 0,
+      showMyPin: false,
       busy: false,
       connectError: ''
     };
@@ -2199,7 +2200,9 @@
       localStorage.removeItem(STORAGE_KEY);
       state.auth = null;
       state.monthData = null;
+      state.adminMembers = [];
       state.inspectedMember = null;
+      state.showMyPin = false;
       render();
     }
 
@@ -3412,6 +3415,13 @@
             ${state.apiUrl ? `<button id="copy-invite-inapp-btn" class="btn btn-sm btn-primary">${ICONS.copy}<span>Copy Housemate Link</span></button>` : ''}
           </div>
           <div class="panel-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin-bottom:14px;border-radius:var(--radius-sm);background:var(--surface-subtle);border:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:8px;font-size:13.5px;">
+                <span style="color:var(--ink-secondary);font-weight:600;">Your PIN:</span>
+                <span class="mono" style="font-weight:700;letter-spacing:0.18em;">${state.showMyPin ? esc(state.auth.pin) : '••••'}</span>
+              </div>
+              <button id="toggle-my-pin-btn" type="button" class="btn btn-sm">${state.showMyPin ? 'Hide' : 'Show'}</button>
+            </div>
             <form id="change-pin-form" class="form-grid">
               <div class="field">
                 <label for="my-current-pin">Current 4-Digit PIN</label>
@@ -3720,6 +3730,10 @@
         });
       });
       document.getElementById('copy-invite-inapp-btn')?.addEventListener('click', copyInviteLink);
+      document.getElementById('toggle-my-pin-btn')?.addEventListener('click', () => {
+        state.showMyPin = !state.showMyPin;
+        render();
+      });
       document.getElementById('change-pin-form')?.addEventListener('submit', handleChangeMyPin);
       document.getElementById('stint-form')?.addEventListener('submit', handleUpdateStintRange);
       document.getElementById('auto-stint-btn')?.addEventListener('click', handleAutoStints);
